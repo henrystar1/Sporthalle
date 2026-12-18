@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const url = process.argv[2] || 'http://localhost:8765/index.html?auto&free';
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const logs = [];
+page.on('console', m => { if (['error', 'warning'].includes(m.type())) logs.push(m.type() + ': ' + m.text()); });
+page.on('pageerror', e => logs.push('PAGEERROR: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
+await page.goto(url);
+await page.waitForFunction(() => window.__game, null, { timeout: 30000 }).catch(() => logs.push('__game fehlt'));
+await page.waitForTimeout(2500);
+await page.screenshot({ path: 'shots/01_start.png' });
+console.log(logs.join('\n') || 'keine Konsolenfehler');
+console.log(JSON.stringify(await page.evaluate(() => ({ fps: __game.stats.fps, items: __game.equip.items.length, pos: __game.player.body.position.toArray?.() ?? null }))));
+await browser.close();

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sporthalle Sandbox</title>
+<style>
+  :root { color-scheme: dark; --ui: rgba(255,255,255,.92); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #0d1014; overflow: hidden; overscroll-behavior: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+  /* Fadenkreuz: dezenter Punkt, Symbol wechselt je nach Ziel */
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); pointer-events: none; color: var(--ui); filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+  #crosshair svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .12s, transform .12s; transform: scale(.85); }
+  #crosshair[data-hint="dot"] .i-dot, #crosshair[data-hint="grab"] .i-grab, #crosshair[data-hint="door"] .i-door,
+  #crosshair[data-hint="unroll"] .i-unroll, #crosshair[data-hint="reroll"] .i-unroll, #crosshair[data-hint="rotate"] .i-rotate,
+  #crosshair[data-hint="throw"] .i-throw { opacity: 1; transform: scale(1); }
+  #crosshair .i-dot { opacity: .75; }
+  #charge { position: fixed; left: 50%; top: calc(50% + 30px); width: 64px; height: 3px; margin-left: -32px; background: rgba(255,255,255,.2); border-radius: 2px; overflow: hidden; opacity: 0; transition: opacity .1s; pointer-events: none; }
+  #charge i { display: block; height: 100%; width: 0; background: var(--ui); }
+
+  #toast { position: fixed; left: 50%; bottom: 14%; transform: translate(-50%, 8px); max-width: min(86vw, 520px); padding: 10px 16px; border-radius: 12px; background: rgba(15,18,24,.78); backdrop-filter: blur(6px); color: #fff; font-size: 14px; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 20; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  #start { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 40%, rgba(20,28,40,.78), rgba(8,10,14,.94)); color: #e9edf3; text-align: center; padding: 20px; }
+  #start .card { max-width: 640px; }
+  #start h1 { margin: 0 0 6px; font-size: clamp(26px, 5vw, 40px); font-weight: 700; letter-spacing: -.01em; }
+  #start p.sub { margin: 0 0 22px; color: #9aa6b6; }
+  #start .go { display: inline-block; padding: 14px 34px; border-radius: 999px; background: #f2f4f7; color: #11161d; font-weight: 700; font-size: 17px; cursor: pointer; border: 0; }
+  #start .go:disabled { opacity: .5; cursor: wait; }
+  #start table { margin: 22px auto 0; border-collapse: collapse; font-size: 13.5px; color: #c4ccd8; text-align: left; }
+  #start td { padding: 3px 12px; vertical-align: top; } #start td:first-child { color: #fff; white-space: nowrap; }
+  #start .pad { display: none; } body.touch #start .pc { display: none; } body.touch #start .pad { display: table; }
+  #bar { width: 220px; height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin: 18px auto 0; overflow: hidden; } #bar i { display: block; height: 100%; width: 0; background: #fff; transition: width .2s; }
+
+  /* Touch-Oberfläche */
+  #touch-ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+  body.touch #touch-ui { display: block; }
+  #stick { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255,255,255,.28); background: rgba(255,255,255,.06); opacity: 0; transition: opacity .12s; }
+  #stick.on { opacity: 1; }
+  #stick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.35); transform: translate(-50%,-50%); }
+  .tbtn { position: fixed; width: 62px; height: 62px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.4); background: rgba(20,26,34,.42); backdrop-filter: blur(4px); color: #fff; display: flex; align-items: center; justify-content: center; pointer-events: auto; touch-action: none; opacity: 0; transform: scale(.7); transition: opacity .15s, transform .15s, background .1s; visibility: hidden; }
+  .tbtn.show { opacity: 1; transform: scale(1); visibility: visible; }
+  .tbtn.down, .tbtn.active { background: rgba(255,255,255,.4); }
+  .tbtn svg { width: 28px; height: 28px; }
+  .tbtn[data-act="jump"] { right: max(22px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom)); opacity: .55; visibility: visible; transform: none; width: 70px; height: 70px; }
+  .tbtn[data-act="grab"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="throw"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); width: 72px; height: 72px; }
+  .tbtn[data-act="door"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="rotate"] { right: max(30px, env(safe-area-inset-right)); bottom: max(112px, calc(env(safe-area-inset-bottom) + 90px)); }
+  .tbtn[data-act="drop"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(134px, calc(env(safe-area-inset-bottom) + 110px)); width: 52px; height: 52px; }
+  .tbtn[data-act="unroll"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="gym"] { right: max(30px, env(safe-area-inset-right)); bottom: max(190px, calc(env(safe-area-inset-bottom) + 170px)); }
+  #gym-menu { position: fixed; right: max(100px, calc(env(safe-area-inset-right) + 90px)); bottom: max(190px, calc(env(safe-area-inset-bottom) + 170px)); display: none; flex-direction: column; gap: 8px; pointer-events: auto; }
+  #gym-menu.open { display: flex; }
+  #gym-menu button { pointer-events: auto; touch-action: none; padding: 10px 16px; border-radius: 22px; border: 1.5px solid rgba(255,255,255,.35); background: rgba(20,26,34,.62); backdrop-filter: blur(6px); color: #fff; font-size: 15px; text-align: left; }
+  #hint-bottom { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); color: rgba(255,255,255,.4); font-size: 11.5px; letter-spacing: .02em; pointer-events: none; transition: opacity 1.5s; }
+  body.touch #hint-bottom { display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/",
+  "cannon-es": "./vendor/cannon/cannon-es.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+
+<div id="crosshair" data-hint="dot" aria-hidden="true">
+  <svg class="i-dot" viewBox="0 0 34 34"><circle cx="17" cy="17" r="2.6" fill="currentColor"/></svg>
+  <svg class="i-grab" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18v-6.5a1.7 1.7 0 013.4 0V17m0-6a1.7 1.7 0 013.4 0v6m0-4.5a1.7 1.7 0 013.4 0V19m0-4a1.7 1.7 0 013.4 0v6.5c0 4-3 7-7 7h-1.5c-3 0-4.8-1.4-6.4-3.8l-3-4.5a1.7 1.7 0 012.7-2.1l2.4 2.6"/></svg>
+  <svg class="i-door" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="6" width="20" height="22" rx="2"/><path d="M7 12h20M7 18h20M7 24h20"/><path d="M17 3v-1M13.5 4.2l-.7-.7M20.5 4.2l.7-.7" opacity=".0"/></svg>
+  <svg class="i-unroll" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="17" r="5.5"/><circle cx="10" cy="17" r="1.6"/><path d="M15.5 12.5L29 12.5M15.5 21.5L29 21.5M29 12.5V21.5" opacity=".9"/></svg>
+  <svg class="i-rotate" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M26 14a9.5 9.5 0 10.8 6"/><path d="M26.5 7v7h-7"/></svg>
+  <svg class="i-throw" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="9.5"/><circle cx="17" cy="17" r="2" fill="currentColor"/><path d="M17 4.5v4M17 25.5v4M4.5 17h4M25.5 17h4"/></svg>
+</div>
+<div id="charge"><i></i></div>
+<div id="toast"></div>
+<div id="hint-bottom">Esc: Maus lösen</div>
+
+<div id="touch-ui">
+  <div id="stick"><div id="stick-knob"></div></div>
+  <button class="tbtn" data-act="jump" aria-label="Springen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22V7M8 13l6-6 6 6"/></svg></button>
+  <button class="tbtn" data-act="grab" aria-label="Greifen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18v-6.5a1.7 1.7 0 013.4 0V17m0-6a1.7 1.7 0 013.4 0v6m0-4.5a1.7 1.7 0 013.4 0V19m0-4a1.7 1.7 0 013.4 0v6.5c0 4-3 7-7 7h-1.5c-3 0-4.8-1.4-6.4-3.8l-3-4.5a1.7 1.7 0 012.7-2.1l2.4 2.6"/></svg></button>
+  <button class="tbtn" data-act="throw" aria-label="Werfen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="17" cy="17" r="9.5"/><circle cx="17" cy="17" r="2" fill="currentColor"/><path d="M17 4.5v4M17 25.5v4M4.5 17h4M25.5 17h4"/></svg></button>
+  <button class="tbtn" data-act="door" aria-label="Tor"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="6" width="20" height="22" rx="2"/><path d="M7 12h20M7 18h20M7 24h20"/></svg></button>
+  <button class="tbtn" data-act="rotate" aria-label="Drehen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M26 14a9.5 9.5 0 10.8 6"/><path d="M26.5 7v7h-7"/></svg></button>
+  <button class="tbtn" data-act="drop" aria-label="Loslassen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l14 14M21 7L7 21"/></svg></button>
+  <button class="tbtn" data-act="unroll" aria-label="Ausrollen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="17" r="5.5"/><circle cx="10" cy="17" r="1.6"/><path d="M15.5 12.5L29 12.5M15.5 21.5L29 21.5M29 12.5V21.5"/></svg></button>
+  <button class="tbtn" data-act="gym" aria-label="Turnen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="5.5" r="2.4"/><path d="M14 8v7M14 15l-5 7M14 15l5 7M6 11l8-2 8 2"/></svg></button>
+  <div id="gym-menu">
+    <button data-gym="roll">Rolle vorwärts</button><button data-gym="cartwheel">Rad</button><button data-gym="handstand">Handstand</button><button data-gym="salto">Salto</button>
+  </div>
+</div>
+
+<div id="start">
+  <div class="card">
+    <h1>Sporthalle Sandbox</h1>
+    <p class="sub">Geräteräume öffnen, Matten ziehen, Bälle werfen, Turnen.</p>
+    <button class="go" id="go" disabled>Lädt …</button>
+    <div id="bar"><i></i></div>
+    <table class="pc">
+      <tr><td>W A S D · Shift</td><td>Gehen · Laufen</td></tr>
+      <tr><td>Leertaste</td><td>Springen (auf Matten federnd, gedrückt halten = höher)</td></tr>
+      <tr><td>Linksklick</td><td>Greifen/Ziehen (gedrückt halten) · Tor öffnen · Ball aufnehmen</td></tr>
+      <tr><td>R / Mausrad</td><td>Gehaltenes Objekt drehen (R = 45°)</td></tr>
+      <tr><td>Rechtsklick halten</td><td>Ball: zielen &amp; Wurfkraft aufladen, loslassen = werfen</td></tr>
+      <tr><td>Klick auf Bodenläufer</td><td>Aus- bzw. wieder aufrollen</td></tr>
+      <tr><td>1 · 2 · 3 · 4 (F)</td><td>Turnen auf Matte: Rolle · Rad · Handstand · Salto</td></tr>
+      <tr><td>G · E</td><td>Loslassen · Tor betätigen</td></tr>
+    </table>
+    <table class="pad">
+      <tr><td>Linker Daumen</td><td>Joystick (erscheint, wo du tippst)</td></tr>
+      <tr><td>Rechte Seite wischen</td><td>Umsehen</td></tr>
+      <tr><td>Symbole unten rechts</td><td>erscheinen nur, wenn sie gebraucht werden</td></tr>
+    </table>
+  </div>
+</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

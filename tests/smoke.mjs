@@ -1,0 +1,11 @@
+import { open } from './lib.mjs';
+const t = await open('');
+await t.eval(() => __game.sound.init()); await t.frames(5);
+console.log('Audio:', await t.eval(() => __game.sound.ctx?.state));
+await t.eval(() => { const s = __game.sound, p = { x: 0, y: 1, z: 5 }; s.step(p, { run: true }); s.step(p, { soft: true }); s.squeak(p); s.matThud(p, 5); s.matLand(p, 6); s.land(p, 6); s.land(p, 5, true); s.jump(p); s.bounce(p, 'handball', 5); s.bounce(p, 'volleyball', 5); s.bounce(p, 'basketball', 5); s.bounce(p, 'football', 5); s.wood(p, 4); s.metal(p, 4); s.grab(p); s.throwBall(p); s.roll(p); s.setMotor(0, true, p, 1); s.setCartRoll(1.5, p); s.setDrag(1.2, p); });
+await t.openDoors();
+await t.eval(() => { __game.hall.doors[1].target = 0; });
+await t.frames(60);
+const tt = await t.eval(() => ({ doorT: +__game.hall.doors[1].t.toFixed(2), items: __game.equip.items.length, fps: __game.stats.fps }));
+console.log(JSON.stringify(tt));
+console.log(t.logs.join('\n') || 'keine Fehler'); await t.browser.close();

@@ -1,0 +1,16 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const logs = []; page.on('console', m => { if (m.type() === 'error') logs.push(m.text()); }); page.on('pageerror', e => logs.push('PAGEERROR: ' + e.message + '\n' + (e.stack||'').split('\n').slice(0,4).join('\n')));
+await page.goto('http://localhost:8765/index.html?auto&free&lowres');
+await page.waitForFunction(() => window.__game);
+const set = (o) => page.evaluate((o) => { const g = __game, p = g.player; if (o.x !== undefined) { p.body.position.x = o.x; p.body.position.z = o.z; } if (o.yaw !== undefined) p.yaw = o.yaw; if (o.pitch !== undefined) p.pitch = o.pitch; }, o);
+const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: `shots/${n}.png` }); };
+await page.evaluate(() => { __game.hall.doors.forEach(d => { d.target = 1; d.t = 1; d.apply(); }); });
+await page.waitForTimeout(2500);
+await set({ x: -13, z: -9.5, yaw: 0, pitch: -0.05 }); await shot('02_garageA');
+await set({ x: 0, z: -9.5, yaw: 0, pitch: -0.05 }); await shot('03_garageB');
+await set({ x: 13, z: -9.5, yaw: 0, pitch: -0.05 }); await shot('04_garageC');
+await set({ x: 0, z: 6, yaw: 0, pitch: -1.2 }); await shot('05_lookdown');
+console.log(logs.join('\n') || 'keine Fehler');
+await browser.close();

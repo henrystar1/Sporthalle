@@ -1,0 +1,119 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { HALL } from './config.js';
+import * as P from './phys-defs.js';
+import { buildHall } from './hall.js';
+import { Equipment } from './equipment.js';
+import { Player } from './player.js';
+import { Interaction } from './interaction.js';
+import { Input } from './input.js';
+import { Sound } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('view');
+const params = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------- Renderer / Szene
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, params.has('lowres') ? 1 : 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.autoUpdate = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x151a22);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+scene.fog = new THREE.Fog(0x1a2029, 38, 90);
+
+const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.05, 120);
+scene.add(camera);
+
+const toastEl = $('toast'); let toastT = 0;
+const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2600); };
+
+// ---------------------------------------------------------------- Welt aufbauen
+const world = P.createWorld();
+P.addFloorAndWalls(world, HALL.L, HALL.W);
+const hall = buildHall(scene, world);
+const sound = new Sound();
+const equip = new Equipment(scene, world);
+equip.stockGarages();
+equip.onImpact = (item, v, other, contact) => {
+  const p = item.body.position; sound.impact(item, v, other.body ?? other, { x: p.x, y: p.y, z: p.z });
+};
+
+const input = new Input(canvas);
+const player = new Player({ scene, camera, world, sound, toast });
+const inter = new Interaction({ scene, camera, world, equip, hall, player, sound, input, toast });
+
+// Rollverhalten der Wagen (Lenkrollen) in jedem Physik-Substep
+world.addEventListener('preStep', () => { for (const it of equip.items) if (it.kind === 'cart') P.applyCasters(it.body, null, !it.held); });
+
+// ---------------------------------------------------------------- Start / Eingabe
+const goBtn = $('go'), bar = $('bar').firstElementChild;
+const startOverlay = $('start');
+function start() {
+  sound.init(); input.started = true; startOverlay.style.display = 'none';
+  if (!input.isTouch) canvas.requestPointerLock?.();
+  canvas.focus();
+}
+input.onFirstGesture = () => sound.init();
+goBtn.addEventListener('click', start);
+input.onLockChange = (locked) => { if (!locked && input.started && !input.isTouch) { startOverlay.style.display = 'flex'; goBtn.textContent = 'Weiter'; } };
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+renderer.setSize(innerWidth, innerHeight);
+
+// ---------------------------------------------------------------- Hauptschleife
+let _last = performance.now();
+const crosshair = $('crosshair'), chargeEl = $('charge'), chargeBar = chargeEl.firstElementChild;
+const _fwd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _p = new THREE.Vector3();
+let frames = 0, acc = 0;
+const stats = { fps: 0 };
+
+function frame() {
+  const _now = performance.now(); const dt = Math.min((_now - _last) / 1000, 0.05); _last = _now;
+  const active = input.started && (input.locked || input.isTouch || params.has('free'));
+  if (active || params.has('free')) {
+    player.pre(dt, input);
+    world.step(P.FIXED_DT, dt, 4);
+    player.post(dt, input, inter.hands);
+    const res = inter.update(dt);
+    // HUD
+    crosshair.dataset.hint = res.hint;
+    input.setContext(res.context);
+    chargeEl.style.opacity = inter.aiming ? 1 : 0; chargeBar.style.width = (inter.held?.charge || 0) * 100 + '%';
+  } else {
+    world.step(P.FIXED_DT, dt, 4);
+    player.post(dt, input, {});
+  }
+  equip.update(); hall.update(dt);
+
+  // Sonne/Schatten folgt dem Spieler
+  const px = player.body.position.x, pz = player.body.position.z;
+  hall.sun.position.set(px + 6, 22, pz + 5); hall.sun.target.position.set(px, 0, pz);
+
+  // Audio: Listener + Dauergeräusche
+  camera.getWorldDirection(_fwd); camera.getWorldPosition(_p);
+  sound.setListener(_p, _fwd, _up);
+  let cartV = 0, cartPos = null, drag = 0, dragPos = null;
+  for (const it of equip.items) {
+    if (it.kind === 'cart') { const s = Math.hypot(it.body.velocity.x, it.body.velocity.z); if (s > cartV) { cartV = s; cartPos = it.body.position; } }
+    else if ((it.kind === 'mat' || it.kind === 'runner') && it.body.position.y < 0.3) { const s = Math.hypot(it.body.velocity.x, it.body.velocity.z); if (s > drag) { drag = s; dragPos = it.body.position; } }
+  }
+  sound.setCartRoll(cartV > 0.15 ? cartV : 0, cartPos); sound.setDrag(drag > 0.2 && inter.held ? drag : 0, dragPos);
+
+  input.endFrame();
+  renderer.render(scene, camera);
+
+  frames++; acc += dt; if (acc > 1) { stats.fps = Math.round(frames / acc); frames = 0; acc = 0; }
+  requestAnimationFrame(frame);
+}
+
+// Ladebalken (Texturen sind prozedural – es gibt nur kurze Wartezeit)
+bar.style.width = '100%'; goBtn.disabled = false; goBtn.textContent = 'Spielen';
+window.__game = { scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
+requestAnimationFrame(frame);
+if (params.has('auto')) { input.started = true; startOverlay.style.display = 'none'; }
