@@ -257,9 +257,6 @@ export class Equipment {
     this.makeRoll({ x: rx, y: P.ROLL.r + 0.002, z: rz }, 0);
     this.makeRoll({ x: rx, y: P.ROLL.r + 0.002, z: rz + P.ROLL.r * 2 + 0.03 }, 0);
     this.makeRoll({ x: rx, y: P.ROLL.r * 2 + 0.2, z: rz + P.ROLL.r + 0.015 }, 0);
-    // --- C: Sprungkasten + Tore
-    this.makeVaultBox({ x: gC - 0.9, y: 0, z: zBack + 0.5 }, 0);
-    this.makeGoal({ x: gC + 1.9, y: 0.001, z: zBack + 1.1 }, 0);
-    this.makeGoal({ x: gC - 3.1, y: 0.001, z: zBack + 2.9 }, Math.PI / 2);
+    // C und Erweiterungen: siehe equipment2.js (Extras.stock)
   }
 }

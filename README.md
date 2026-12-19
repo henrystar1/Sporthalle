@@ -39,3 +39,20 @@ js/audio.js           Prozedurale 3D-Sounds
 vendor/               three.js 0.187 und cannon-es (lokal eingebunden)
 tests/                Physik- und Browsertests (node tests/cart.test.mjs)
 ```
+
+## Erweiterung (Dezember 2026)
+
+**Grafik:** Startbildschirm → Niedrig / Mittel / Hoch (wird gespeichert, lädt neu). Niedrig: keine Schatten, 1 Garagenlicht, Pixelratio 1.
+
+**Neue Geräte**
+- **Pfosten** (Garage B) in die Bodenhülsen stellen (Volleyball: 4 Hülsen an der Mittellinie; Reck: je 7 Hülsen links/rechts im Abstand 2,4 m). Zum Herausnehmen einfach greifen.
+- **Reckstange** zwischen zwei Pfosten loslassen → rastet auf gerundeter Höhe (1,0–2,4 m) ein. Darunter springen (Leertaste) → hängen; W/S Klimmzug, A/D hangeln, Leertaste loslassen.
+- **Volleyballnetz**: Netzrolle an einem Pfosten loslassen (einhängen), zum zweiten Pfosten (ca. 9,6 m) laufen, dort loslassen → Netz gespannt. Bälle prallen nur schwach ab, das Netz schwingt. Netz greifen = abhängen.
+- **Basketballkörbe** an der Decke bei x = ±12,8 m; Treffer werden gezählt.
+- **Kleine Kästen** (tragen, vor dem Körper) und **großer Kasten** (Kastenwagen mit Rollen). **X** lockert den großen Kasten in Einzelteile, **X** auf dem Kastenwagen zieht gestapelte Teile wieder fest. **Q** fixiert/löst (Kasten, Balken, Barren).
+- **Torwagen** mit zwei Toren und **Seitenmattenwagen** mit zwei großen Matten: Teile abnehmen (greifen), zum Wagen zurück loslassen = einhängen.
+- **Schwebebalken** (aufspringen), **Barren** (springen → Stütz, W/S schwingen), **Sprossenwand** (West‑Wand): Elemente greifen und aufschwenken, **E** = klettern.
+- **Baumodus (B)**: gehaltene Teile rasten in 90°-Schritten ein – R Gier, T Kippen, V Rollen; beim Loslassen auf 5‑cm‑Raster.
+- **Turnen**: Kamera wechselt in die Seitenansicht und kehrt danach zurück.
+
+Touch: neue Kontext-Buttons (Bauen, Kippen, Rollen, Fixieren, Lockern, Klettern).

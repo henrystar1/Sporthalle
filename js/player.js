@@ -12,7 +12,8 @@ const bump = (u, a, b, f = 0.08) => smooth((u - a) / f) * (1 - smooth((u - (b - 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Player {
-  constructor({ scene, camera, world, sound, toast }) {
+  constructor({ scene, camera, world, sound, toast, extras }) {
+    this.extras = extras; this.hang = null; this.climb = null; this.busyHands = null; this.sideK = 0; this.camFree = false;
     this.scene = scene; this.camera = camera; this.world = world; this.sound = sound; this.toast = toast || (() => {});
     this.body = P.playerBody(world, { x: 0, y: 0, z: 9 });
     this.yaw = 0; this.pitch = 0; this.bodyYaw = 0;
@@ -33,6 +34,7 @@ export class Player {
     this.avatarYaw.add(this.avatar.root); this.avatarYaw.position.z = 0.17;
     this.inner.add(this.avatarYaw, this.camHolder);
     this.camHolder.add(camera); this.camHolder.position.y = this.eyeBase;
+    this.fpCam = new THREE.Object3D(); this.camHolder.add(this.fpCam);
     scene.add(this.rig);
 
     // Gravitation für den Körper selbst abschalten (Vertikalbewegung wird per Code gesteuert)
@@ -42,10 +44,16 @@ export class Player {
   }
 
   get position() { return this.body.position; }
+  get busy() { return !!(this.hang || this.climb); }
 
   // -------------------------------------------------------------- Untergrund
   _ground(x, z, fromY) {
-    const r = P.raycastDown(this.world, x, fromY, z, -0.2);
+    let r = P.raycastDown(this.world, x, fromY, z, -0.2);
+    // schmale Geräte (Balken): auch leicht daneben prüfen, damit man nicht an der Kante abrutscht
+    for (const [dx, dz] of [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]]) {
+      const r2 = P.raycastDown(this.world, x + dx, fromY, z + dz, -0.2);
+      if (r2 && (!r || r2.y > r.y + 0.02) && r2.body?.userData?.kind === 'beam') r = r2;
+    }
     return r ? { y: Math.max(0, r.y), body: r.body } : { y: 0, body: null };
   }
 
@@ -55,6 +63,9 @@ export class Player {
     // Blickrichtung
     this.yaw -= input.lookDX; this.pitch = clamp(this.pitch - input.lookDY, -1.5, 1.5);
     if (this.gym) { this._gymPre(dt, input); return; }
+    if (this.hang) { this._hangPre(dt, input); return; }
+    if (this.climb) { this._climbPre(dt, input); return; }
+    if (this.extras && this._tryStartBusy(input)) return;
 
     const ax = input.axes();
     const sprint = input.isSprinting() && ax.y > 0.2;
@@ -99,7 +110,7 @@ export class Player {
     let ground = g.y;
     if (ground - this.feetY > PLAYER.stepMax + 0.05 && this.feetY > 0.05) ground = this.feetY; // mitten in Hindernis: ignorieren
     const wasGrounded = this.grounded;
-    if (!this.gym || this.gym.physics) {
+    if ((!this.gym || this.gym.physics) && !this.busy) {
       if (this.grounded) {
         // folgen (Treppe hoch/runter)
         const diff = ground - this.feetY;
@@ -164,16 +175,19 @@ export class Player {
     const mdir = new THREE.Vector3(b.velocity.x, 0, b.velocity.z);
     if (mdir.lengthSq() > 1e-4) { mdir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -bodyYawLocal); } else mdir.set(0, 0, -1);
     this.camHolder.position.y = this.eyeBase + this.dip - tuck - crouch * 0.5;
-    this.camera.rotation.set(clamp(this.pitch + pitchAdd, -1.55, 1.55), 0, 0);
+    const camPitch = clamp(this.pitch + pitchAdd, -1.55, 1.55);
+    if (!this.camFree) this.camera.rotation.set(camPitch, 0, 0); else this.fpCam.rotation.set(camPitch, 0, 0);
     // Kopfbewegung beim Laufen
     if (this.grounded && !this.gym && this.speed > 0.5) this.camHolder.position.y += Math.sin(this.avatar.phase * 2) * 0.012 * Math.min(1, this.speed / 4);
 
     this.rig.updateMatrixWorld(true);
+    this._sideCamera(dt);
     // Hände (Weltkoordinaten) -> Avatar-lokal
     const toLocal = (h) => h && { weight: h.weight, pos: this.avatar.root.worldToLocal(h.pos.clone()), grip: h.grip, pole: h.pole ? h.pole.clone().transformDirection(new THREE.Matrix4().copy(this.avatar.root.matrixWorld).invert()) : null };
-    const hh = { left: toLocal((ghands && ghands.left) || hands.left), right: toLocal((ghands && ghands.right) || hands.right) };
+    const bh = this.busyHands;
+    const hh = { left: toLocal((ghands && ghands.left) || (bh && bh.left) || hands.left), right: toLocal((ghands && ghands.right) || (bh && bh.right) || hands.right) };
     this.avatar.update(dt, {
-      speed: this.gym ? 0 : (this.grounded ? this.speed : this.speed * 0.5), moveDir: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1),
+      speed: this.gym || this.busy ? 0 : (this.grounded ? this.speed : this.speed * 0.5), moveDir: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1),
       dip: this.dip, hands: hh, lookPitch: this.pitch, pose: { crouch, lean }, sprint: this.speed > 4,
     });
   }
@@ -186,6 +200,118 @@ export class Player {
     const dur = { roll: 1.7, cartwheel: 1.8, handstand: 3.4, salto: 1.65 }[type]; if (!dur) return;
     this.gym = { type, t: 0, dur, f, r, start: new THREE.Vector3(this.body.position.x, this.feetY, this.body.position.z), jumped: false, physics: type === 'salto' };
     this.vel.set(0, 0); this.sound.jump(this._feetPos(), true);
+    if (!this.camFree) { this.scene.attach(this.camera); this.camFree = true; }
+    this.avatar.setThirdPerson(true);
+  }
+
+  // -------------------------------------------------------------- Seitenansicht beim Turnen
+  _sideCamera(dt) {
+    if (!this.camFree) return;
+    const want = !!this.gym;
+    this.sideK += ((want ? 1 : 0) - this.sideK) * Math.min(1, dt * 5);
+    if (!want && this.sideK < 0.03) {
+      this.camHolder.add(this.camera); this.camera.position.set(0, 0, 0); this.camera.rotation.set(clamp(this.pitch, -1.55, 1.55), 0, 0);
+      this.camFree = false; this.sideK = 0; this.avatar.setThirdPerson(false); return;
+    }
+    this.fpCam.updateWorldMatrix(true, false);
+    const fpP = new THREE.Vector3(), fpQ = new THREE.Quaternion(); this.fpCam.matrixWorld.decompose(fpP, fpQ, new THREE.Vector3());
+    const gy = this.gym || this.lastGym || { f: new THREE.Vector3(0, 0, -1), r: new THREE.Vector3(1, 0, 0), type: 'roll' };
+    if (this.gym) this.lastGym = this.gym;
+    const centre = new THREE.Vector3(this.rig.position.x, this.rig.position.y + 0.95, this.rig.position.z);
+    const dirv = gy.type === 'cartwheel' ? gy.f : gy.r;
+    const sp = centre.clone().addScaledVector(dirv, 3.4); sp.y += 0.45;
+    sp.x = clamp(sp.x, -HALL.L / 2 + 0.4, HALL.L / 2 - 0.4); sp.z = clamp(sp.z, -(12.4 + HALL.garageDepth) + 0.4, HALL.W / 2 - 0.4);
+    const m = new THREE.Matrix4().lookAt(sp, centre, new THREE.Vector3(0, 1, 0)), sq = new THREE.Quaternion().setFromRotationMatrix(m);
+    const k = this.sideK * this.sideK * (3 - 2 * this.sideK);
+    this.camera.position.lerpVectors(fpP, sp, k); this.camera.quaternion.slerpQuaternions(fpQ, sq, k);
+  }
+
+  // -------------------------------------------------------------- Hangeln / Stütz / Klettern
+  _endBusy(vy = 0, vx = 0, vz = 0) {
+    this.hang = null; this.climb = null; this.busyHands = null;
+    this.body.collisionFilterMask = ~P.GROUP.LOW;
+    this.grounded = false; this.vy = vy; this.vel.set(vx, vz); this.body.velocity.x = vx; this.body.velocity.z = vz;
+  }
+  _tryStartBusy(input) {
+    const b = this.body, px = b.position.x, pz = b.position.z;
+    if (input.jumpPressed || (!this.grounded && input.jumpHeld && this.vy > -1)) {
+      let best = null, bd = 1e9;
+      for (const hg of this.extras.hangables()) {
+        const d = hg.b.clone().sub(hg.a), len = d.length(); d.divideScalar(len);
+        const s = clamp((px - hg.a.x) * d.x + (pz - hg.a.z) * d.z, 0.2, len - 0.2);
+        const cx = hg.a.x + d.x * s, cz = hg.a.z + d.z * s, dist = Math.hypot(px - cx, pz - cz), dy = hg.y - this.feetY;
+        const ok = hg.mode === 'hang' ? (dy > 1.7 && dy < 3.0 && dist < 0.85) : (dy > 0.9 && dy < 1.9 && dist < 0.7 && Math.abs((px - cx) * -d.z + (pz - cz) * d.x) < 0.45);
+        if (ok && dist < bd) { bd = dist; best = { hg, s, d, len }; }
+      }
+      if (best) {
+        const { hg, s, d, len } = best, n = new THREE.Vector3(-d.z, 0, d.x);
+        const P0 = hg.a.clone().addScaledVector(d, s), side = Math.sign((px - P0.x) * n.x + (pz - P0.z) * n.z) || 1;
+        const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+        this.hang = { item: hg.item, mode: hg.mode, s, side, pull: 0, fdir: Math.sign(fx * d.x + fz * d.z) || 1, phase: 0 };
+        this.body.collisionFilterMask = 0; this.vel.set(0, 0); this.vy = 0; this.grounded = false; this.dipV += 0.4;
+        this.sound.grab(P0); this.toast(hg.mode === 'hang' ? 'W/S: ziehen · A/D: hangeln · Leertaste: loslassen' : 'W/S: vor/zurück schwingen · Leertaste: Abgang');
+        return true;
+      }
+    }
+    if (input.climbPressed) {
+      for (const L of this.extras.ladders()) {
+        const rel = new THREE.Vector2(px, pz).sub(L.c), dn = rel.dot(L.n), dw = rel.dot(L.w);
+        if (Math.abs(dn) < 1.1 && Math.abs(dw) < L.halfW + 0.4 && this.feetY < 1.8 && this.grounded) {
+          this.climb = { lad: L.item, side: Math.sign(dn) || 1, w: clamp(dw, -0.3, 0.3), h: this.feetY, phase: 0 };
+          this.body.collisionFilterMask = 0; this.vel.set(0, 0); this.vy = 0; this.grounded = false; this.sound.grab(b.position);
+          this.toast('W/S: klettern · Leertaste: abspringen'); return true;
+        }
+      }
+    }
+    return false;
+  }
+  _faceYaw(dx, dz, dt, rate = 6) { // Blick so drehen, dass die Vorwärtsrichtung (dx,dz) zeigt
+    const target = Math.atan2(-dx, -dz); this.yaw += wrap(target - this.yaw) * Math.min(1, dt * rate);
+  }
+  _hangPre(dt, input) {
+    const h = this.hang, b = this.body;
+    const hg = this.extras.hangables().find(x => x.item === h.item);
+    if (!hg) { this._endBusy(0); return; }
+    const d = hg.b.clone().sub(hg.a), len = d.length(); d.divideScalar(len);
+    const n = new THREE.Vector3(-d.z, 0, d.x), ax = input.axes(), r = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    h.phase += dt;
+    let handsPos;
+    if (h.mode === 'hang') {
+      h.pull = clamp(h.pull + ax.y * dt * 1.3, 0, 1);
+      h.s = clamp(h.s + ax.x * Math.sign(d.dot(r)) * dt * 0.9, 0.15, len - 0.15);
+      const P0 = hg.a.clone().addScaledVector(d, h.s);
+      b.position.x = P0.x + n.x * h.side * 0.22; b.position.z = P0.z + n.z * h.side * 0.22;
+      this.feetY = Math.max(0, hg.y - 2.12 + 0.55 * h.pull + Math.sin(h.phase * 2.2) * 0.012 * (1 - h.pull));
+      this._faceYaw(-n.x * h.side, -n.z * h.side, dt);
+      const w = 1, alt = Math.abs(ax.x) > 0.1 ? Math.sin(h.phase * 6) * 0.04 : 0;
+      handsPos = { left: { pos: P0.clone().addScaledVector(r, -0.22).setY(hg.y + alt), weight: w, grip: 1 }, right: { pos: P0.clone().addScaledVector(r, 0.22).setY(hg.y - alt), weight: w, grip: 1 } };
+      this.pitch += (0.25 * h.pull - this.pitch) * Math.min(1, dt * 2);
+    } else {
+      h.s = clamp(h.s + ax.y * h.fdir * dt * 1.4, 0.4, len - 0.4);
+      const P0 = hg.a.clone().addScaledVector(d, h.s);
+      b.position.x = P0.x; b.position.z = P0.z;
+      this.feetY = Math.max(0, hg.y - 0.82 + Math.sin(h.phase * 1.8) * 0.01);
+      this._faceYaw(d.x * h.fdir, d.z * h.fdir, dt);
+      const sg = Math.sign(n.dot(r)) || 1;
+      handsPos = { right: { pos: P0.clone().addScaledVector(n, 0.21 * sg).setY(hg.y + 0.03), weight: 1, grip: 1 }, left: { pos: P0.clone().addScaledVector(n, -0.21 * sg).setY(hg.y + 0.03), weight: 1, grip: 1 } };
+    }
+    this.busyHands = handsPos; this.vel.set(0, 0); b.velocity.x = b.velocity.z = 0;
+    if (input.jumpPressed || input.dropPressed) { const f = h.mode === 'support' ? h.fdir : 0; this._endBusy(h.mode === 'support' ? 3.2 : 1.5, d.x * f * 1.6, d.z * f * 1.6); this.sound.jump(this._feetPos(), false); }
+  }
+  _climbPre(dt, input) {
+    const c = this.climb, b = this.body, L = this.extras.ladders().find(x => x.item === c.lad);
+    if (!L) { this._endBusy(0); return; }
+    const ax = input.axes(), r = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    c.h = clamp(c.h + ax.y * dt * 1.1, 0, L.top); c.phase += Math.abs(ax.y) * dt * 5;
+    c.w = clamp(c.w + ax.x * dt * 0.7 * (Math.sign(L.w.x * r.x + L.w.y * r.z) || 1), -0.3, 0.3);
+    const n = L.n.clone().multiplyScalar(c.side), px = L.c.x + L.w.x * c.w + n.x * 0.36, pz = L.c.y + L.w.y * c.w + n.y * 0.36;
+    b.position.x = px; b.position.z = pz; this.feetY = c.h; b.velocity.x = b.velocity.z = 0; this.vel.set(0, 0);
+    this._faceYaw(-n.x, -n.y, dt, 8);
+    const base = new THREE.Vector3(px - n.x * 0.3, 0, pz - n.y * 0.3);
+    const hy = (k) => c.h + 1.55 + 0.17 * Math.max(0, Math.sin(c.phase + k * Math.PI));
+    this.busyHands = { left: { pos: base.clone().addScaledVector(r, -0.2).setY(hy(0)), weight: 1, grip: 1 }, right: { pos: base.clone().addScaledVector(r, 0.2).setY(hy(1)), weight: 1, grip: 1 } };
+    if (input.jumpPressed || input.dropPressed) { this._endBusy(2.6, n.x * 1.8, n.y * 1.8); this.sound.jump(this._feetPos(), false); }
+    else if (c.h <= 0.02 && ax.y < -0.3) { this._endBusy(0, n.x * 0.8, n.y * 0.8); this.grounded = false; }
   }
 
   _gymPre(dt, input) {

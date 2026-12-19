@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { HALL } from './config.js';
+import { HALL, QUALITY } from './config.js';
+import { Extras } from './equipment2.js';
 import * as P from './phys-defs.js';
 import { buildHall } from './hall.js';
 import { Equipment } from './equipment.js';
@@ -13,11 +14,14 @@ import { Sound } from './audio.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
 const params = new URLSearchParams(location.search);
+let qname = params.get('q') || (() => { try { return localStorage.getItem('sh_quality'); } catch (_) { return null; } })() || 'high';
+if (!QUALITY[qname]) qname = 'high';
+const Q = QUALITY[qname];
 
 // ---------------------------------------------------------------- Renderer / Szene
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, params.has('lowres') ? 1 : 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, params.has('lowres') ? 1 : Q.pr));
+renderer.shadowMap.enabled = Q.shadow > 0; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.autoUpdate = true;
@@ -25,7 +29,7 @@ renderer.shadowMap.autoUpdate = true;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x151a22);
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = Q.env;
 scene.fog = new THREE.Fog(0x1a2029, 38, 90);
 
 const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.05, 120);
@@ -39,18 +43,22 @@ const world = P.createWorld();
 P.addFloorAndWalls(world, HALL.L, HALL.W);
 const hall = buildHall(scene, world);
 const sound = new Sound();
+if (Q.shadow) { hall.sun.shadow.mapSize.set(Q.shadow, Q.shadow); hall.sun.shadow.map?.dispose(); hall.sun.shadow.map = null; }
+hall.garageLights.forEach((l, i) => { l.visible = Q.lights || i % 2 === 0; if (!Q.shadow) l.castShadow = false; });
 const equip = new Equipment(scene, world);
 equip.stockGarages();
 equip.onImpact = (item, v, other, contact) => {
   const p = item.body.position; sound.impact(item, v, other.body ?? other, { x: p.x, y: p.y, z: p.z });
 };
 
+const extras = new Extras({ equip, scene, world, hall, sound, toast, quality: { netCols: qname === 'low' ? 24 : 40 } });
+extras.stock();
 const input = new Input(canvas);
-const player = new Player({ scene, camera, world, sound, toast });
-const inter = new Interaction({ scene, camera, world, equip, hall, player, sound, input, toast });
+const player = new Player({ scene, camera, world, sound, toast, extras });
+const inter = new Interaction({ scene, camera, world, equip, hall, player, sound, input, toast, extras });
 
 // Rollverhalten der Wagen (Lenkrollen) in jedem Physik-Substep
-world.addEventListener('preStep', () => { for (const it of equip.items) if (it.kind === 'cart') P.applyCasters(it.body, null, !it.held); });
+world.addEventListener('preStep', () => { for (const it of equip.items) if (it.kind === 'cart' || it.casters) { if (!it.fixed) P.applyCasters(it.body, it.effMass ? it.effMass() : null, !it.held); } });
 
 // ---------------------------------------------------------------- Start / Eingabe
 const goBtn = $('go'), bar = $('bar').firstElementChild;
@@ -89,7 +97,7 @@ function frame() {
     world.step(P.FIXED_DT, dt, 4);
     player.post(dt, input, {});
   }
-  equip.update(); hall.update(dt);
+  extras.update(dt); equip.update(); hall.update(dt);
 
   // Sonne/Schatten folgt dem Spieler
   const px = player.body.position.x, pz = player.body.position.z;
@@ -100,8 +108,8 @@ function frame() {
   sound.setListener(_p, _fwd, _up);
   let cartV = 0, cartPos = null, drag = 0, dragPos = null;
   for (const it of equip.items) {
-    if (it.kind === 'cart') { const s = Math.hypot(it.body.velocity.x, it.body.velocity.z); if (s > cartV) { cartV = s; cartPos = it.body.position; } }
-    else if ((it.kind === 'mat' || it.kind === 'runner') && it.body.position.y < 0.3) { const s = Math.hypot(it.body.velocity.x, it.body.velocity.z); if (s > drag) { drag = s; dragPos = it.body.position; } }
+    if (it.kind === 'cart' || it.casters) { const s = Math.hypot(it.body.velocity.x, it.body.velocity.z); if (s > cartV) { cartV = s; cartPos = it.body.position; } }
+    else if ((it.kind === 'mat' || it.kind === 'bigmat' || it.kind === 'runner') && it.body.position.y < 0.3) { const s = Math.hypot(it.body.velocity.x, it.body.velocity.z); if (s > drag) { drag = s; dragPos = it.body.position; } }
   }
   sound.setCartRoll(cartV > 0.15 ? cartV : 0, cartPos); sound.setDrag(drag > 0.2 && inter.held ? drag : 0, dragPos);
 
@@ -114,6 +122,11 @@ function frame() {
 
 // Ladebalken (Texturen sind prozedural – es gibt nur kurze Wartezeit)
 bar.style.width = '100%'; goBtn.disabled = false; goBtn.textContent = 'Spielen';
-window.__game = { scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
+// Grafikstufen-Auswahl (Neustart nötig, da Antialiasing/Schattenkarte beim Start gesetzt werden)
+for (const b of document.querySelectorAll('#quality [data-q]')) {
+  b.classList.toggle('on', b.dataset.q === qname);
+  b.addEventListener('click', () => { try { localStorage.setItem('sh_quality', b.dataset.q); } catch (_) {} const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.toString(); });
+}
+window.__game = { extras, qname, scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
 requestAnimationFrame(frame);
 if (params.has('auto')) { input.started = true; startOverlay.style.display = 'none'; }

@@ -55,6 +55,7 @@ export class Avatar {
     // Kopf nur für den Schatten (unsichtbar)
     const headMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.head = mk(new THREE.SphereGeometry(0.11, 12, 10), headMat); this.root.add(this.head);
+    this.headVis = mk(new THREE.SphereGeometry(0.105, 18, 14), skin); this.headVis.visible = false; this.root.add(this.headVis);
     this.neck = mk(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), skin); this.neck.visible = false; this.root.add(this.neck);
 
     // Arme
@@ -88,6 +89,8 @@ export class Avatar {
    * dt, speed (m/s), moveDir (lokal, Einheitsvektor), airborne 0..1, hands: {left:{pos,weight}, right:{...}} in Avatar-Koordinaten
    * lookPitch: Blickneigung (Rad), dip: Federung (m)
    */
+  /** Außenansicht (Turnen): Kopf und Hals sichtbar */
+  setThirdPerson(on) { this.headVis.visible = on; this.neck.visible = on; }
   update(dt, { speed, moveDir, airborne = 0, dip = 0, hands = {}, lookPitch = 0, pose = null, sprint = false }) {
     const L = this.L;
     // Phase des Schrittzyklus
@@ -106,6 +109,7 @@ export class Avatar {
     this.torso.rotation.x = -lean * 1.0;
     this.neck.position.set(0, hipY + 0.58 + bob, 0.0 - lean * 0.45);
     this.head.position.set(0, hipY + 0.72 + bob, -0.02 - lean * 0.5);
+    this.headVis.position.copy(this.head.position);
 
     // ---- Beine
     const stride = Math.min(0.5, 0.1 + sp * 0.075);

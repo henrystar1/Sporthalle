@@ -5,7 +5,7 @@ export const HALL = {
   H: 8.5,           // Deckenhöhe
   court: { L: 40, W: 20 },   // Handballfeld exakt 40 x 20 m, mittig
   wallZ: -12,       // Nordwand mit den Geräteraum-Toren
-  garageDepth: 5,
+  garageDepth: 8,
   garageH: 3.4,
   doorW: 6,
   doorH: 3.0,
@@ -35,4 +35,11 @@ export const PLAYER = {
   jumpSoftMax: 7.0,
   reach: 2.7,
   stepMax: 0.4,
+};
+
+// Grafikstufen: pr = max. Pixelverhältnis, shadow = Schattenkarte (0 = aus), aa = Kantenglättung, lights = zusätzliche Punktlichter
+export const QUALITY = {
+  low:    { label: 'Niedrig', pr: 1,   shadow: 0,    aa: false, lights: false, env: 0.35 },
+  medium: { label: 'Mittel',  pr: 1.5, shadow: 1024, aa: true,  lights: true,  env: 0.55 },
+  high:   { label: 'Hoch',    pr: 2,   shadow: 2048, aa: true,  lights: true,  env: 0.7 },
 };

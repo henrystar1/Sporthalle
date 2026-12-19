@@ -22,6 +22,8 @@ export function createWorld() {
     cart: new CANNON.Material('cart'),
     wood: new CANNON.Material('wood'),
     player: new CANNON.Material('player'),
+    net: new CANNON.Material('net'),       // Volleyballnetz: Bälle prallen kaum ab
+    rim: new CANNON.Material('rim'),       // Korbring
     ball: {},
   };
   for (const k of Object.keys(BALLS)) M.ball[k] = new CANNON.Material('ball_' + k);
@@ -40,7 +42,7 @@ export function createWorld() {
   cm(M.wood, M.wood, 0.55);
   cm(M.wood, M.cart, 0.6);
   cm(M.cart, M.cart, 0.2);
-  for (const o of [M.floor, M.soft, M.cart, M.wood, M.player]) cm(M.player, o, 0.0);
+  for (const o of [M.floor, M.soft, M.cart, M.wood, M.player, M.net, M.rim]) cm(M.player, o, 0.0);
   for (const [k, b] of Object.entries(BALLS)) {
     const m = M.ball[k];
     cm(m, M.floor, 0.35, b.rest);
@@ -48,6 +50,8 @@ export function createWorld() {
     cm(m, M.wood, 0.4, b.rest * 0.55);
     cm(m, M.cart, 0.4, b.rest * 0.45);
     cm(m, M.player, 0.3, b.rest * 0.3);
+    cm(m, M.net, 0.8, b.rest * 0.08);
+    cm(m, M.rim, 0.3, b.rest * 0.55);
     for (const k2 of Object.keys(BALLS)) cm(m, M.ball[k2], 0.3, 0.5);
   }
   world.M = M;

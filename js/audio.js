@@ -111,6 +111,8 @@ export class Sound {
   }
   wood(pos, v = 3) { if (!this.ctx) return; const g = Math.min(1, v / 5); this._tone2(pos, 320, 180, 0.12, 0.5 * g, 'triangle'); this._burst({ pos, dur: 0.08, type: 'bandpass', f: 800, q: 2, gain: 0.4 * g }); }
   metal(pos, v = 3) { if (!this.ctx) return; const g = Math.min(1, v / 5); this._tone2(pos, 880, 700, 0.35, 0.18 * g, 'triangle'); this._tone2(pos, 1320, 1250, 0.25, 0.1 * g, 'sine'); this._burst({ pos, dur: 0.05, type: 'highpass', f: 3000, gain: 0.25 * g }); }
+  swish(pos) { if (!this.ctx) return; this._burst({ pos, dur: 0.3, type: 'highpass', f: 2500, sweepTo: 5000, gain: 0.25, attack: 0.03 }); }
+  netHit(pos, v = 3) { if (!this.ctx) return; this._burst({ pos, dur: 0.22, type: 'lowpass', f: 1800, gain: Math.min(0.3, v * 0.06) }); }
   grab(pos) { if (!this.ctx) return; this._burst({ pos, dur: 0.09, type: 'bandpass', f: 2200, q: 2, gain: 0.12 }); this._tone2(pos, 220, 160, 0.06, 0.15); }
   throwBall(pos) { if (!this.ctx) return; this._burst({ pos, dur: 0.18, type: 'bandpass', f: 900, sweepTo: 2600, q: 1, gain: 0.25 }); }
   roll(pos) { if (!this.ctx) return; this._burst({ pos, dur: 0.6, type: 'lowpass', f: 300, sweepTo: 800, gain: 0.3, attack: 0.1 }); }
@@ -122,7 +124,9 @@ export class Sound {
     switch (item.kind) {
       case 'ball': this.bounce(pos, item.ballType, v); if (ot === 'mat') this.matThud(pos, v * 0.3); break;
       case 'mat': case 'roll': case 'runner': this.matThud(pos, v); break;
-      case 'boxpart': this.wood(pos, v); break;
+      case 'boxpart': case 'smallbox': case 'bigbox': case 'bbtrolley': case 'beam': case 'parallel': this.wood(pos, v); break;
+      case 'post': case 'bar': this.metal(pos, v); break;
+      case 'bigmat': case 'netroll': this.matThud(pos, v); break;
       case 'goal': this.metal(pos, v); break;
       case 'cart': this.metal(pos, v * 0.8); break;
     }

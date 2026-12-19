@@ -96,19 +96,6 @@ export function buildHall(scene, world) {
     add(box(b - a + 0.24, 0.12, 0.26), baseMat, (a + b) / 2, HALL.doorH + 0.05, wz - 0.1);
   }
 
-  // Sprossenwände an der Westwand
-  const barMat = M({ color: 0xc89a5c, roughness: 0.6 });
-  const wb = new THREE.Group(); wb.position.set(-hx + 0.08, 0, 4); hall.add(wb);
-  for (let k = 0; k < 3; k++) {
-    for (const [x, z] of [[0, -k * 1.1 - 0.0]]) {
-      for (const s of [0, 0.9]) add(box(0.05, 2.6, 0.07), barMat, 0.02, 1.3, -k * 1.0 + s - 0.45, { parent: wb });
-      for (let i = 0; i < 18; i++) {
-        const r = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.95, 8), barMat);
-        r.rotation.x = Math.PI / 2; r.position.set(0.075, 0.15 + i * 0.14, -k * 1.0); r.castShadow = true; wb.add(r);
-      }
-    }
-  }
-
   // ---------------------------------------------------------------- Decke, Träger, Oberlichter, Lampen
   const ceilMat = M({ color: 0xdedcd6, roughness: 0.95 });
   const ceilingY = H;
@@ -147,7 +134,7 @@ export function buildHall(scene, world) {
 
   // ---------------------------------------------------------------- Geräteräume
   const gD = HALL.garageDepth, gh = HALL.garageH, gw = 7.2;
-  const garageDoors = [];
+  const garageDoors = [], garageLights = [];
   HALL.garageX.forEach((gx, gi) => {
     const zc = wz - 0.2 - gD / 2;
     const g = new THREE.Group(); g.name = 'garage' + gi; hall.add(g);
@@ -163,7 +150,8 @@ export function buildHall(scene, world) {
     }
     // Beleuchtung im Geräteraum
     add(box(3.5, 0.06, 0.3), lampMat, gx, gh - 0.05, zc, { receive: false, parent: g });
-    const pl = new THREE.PointLight(0xfff0d8, 8, 9, 1.6); pl.position.set(gx, gh - 0.3, zc); g.add(pl);
+    for (const dz of [-gD * 0.28, gD * 0.28]) { const pl = new THREE.PointLight(0xfff0d8, 7, 11, 1.6); pl.position.set(gx, gh - 0.3, zc + dz); g.add(pl); garageLights.push(pl); }
+    for (const dz of [-gD * 0.28, gD * 0.28]) add(box(3.5, 0.06, 0.3), lampMat, gx, gh - 0.05, zc + dz, { receive: false, parent: g });
     // Beschriftung
     const label = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.4), new THREE.MeshBasicMaterial({ map: signTexture(['Mattenwagen', 'Bälle & Bodenläufer', 'Kästen & Tore'][gi]), transparent: true }));
     label.position.set(gx, HALL.doorH + 0.5, wz + 0.005); hall.add(label);
@@ -257,5 +245,5 @@ export function buildHall(scene, world) {
   for (const [a, b] of openings) colliders.push(staticBox(world, (a + b) / 2, HALL.doorH + (H - HALL.doorH) / 2, wz - 0.1, (b - a) / 2, (H - HALL.doorH) / 2, 0.1));
   colliders.push(staticBox(world, 0, H + 0.1, 0, hx + 0.5, 0.1, hz + 0.5)); // Decke
 
-  return { group: hall, doors: garageDoors, sun, fill, colliders, update(dt) { for (const d of garageDoors) d.update(dt); } };
+  return { group: hall, doors: garageDoors, garageLights, sun, fill, colliders, update(dt) { for (const d of garageDoors) d.update(dt); } };
 }

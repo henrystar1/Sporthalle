@@ -2,16 +2,31 @@
 import * as THREE from 'three';
 import * as P from './phys-defs.js';
 import { HALL, PLAYER, BALLS } from './config.js';
+import { setStatic } from './equipment2.js';
 
 const { CANNON } = P;
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const LIGHT_KINDS = new Set(['mat', 'roll', 'runner', 'boxpart', 'goal']);   // Gier wird beim Halten stabilisiert
+const LIGHT_KINDS = new Set(['mat', 'roll', 'runner', 'boxpart', 'goal', 'bigmat', 'smallbox', 'beam', 'parallel', 'netroll']);   // Gier wird beim Halten stabilisiert
+const BUILD_KINDS = new Set([...LIGHT_KINDS, 'post', 'bar']);   // im Baumodus in 90°-Schritten ausrichtbar
+const Y3 = new V3(0, 1, 0);
+const tq = new THREE.Quaternion(), tm = new THREE.Matrix4();
+/** Orientierung auf die nächste der 24 achsenparallelen Lagen runden */
+function snapQuat(q) {
+  tq.set(q.x, q.y, q.z, q.w); tm.makeRotationFromQuaternion(tq);
+  const e = tm.elements, cols = [new V3(e[0], e[1], e[2]), new V3(e[4], e[5], e[6]), new V3(e[8], e[9], e[10])], used = new Set(), out = [];
+  const axis = (v, skip) => { let bi = -1, bv = -1; for (let i = 0; i < 3; i++) { if (skip.has(i)) continue; const a = Math.abs(v.getComponent(i)); if (a > bv) { bv = a; bi = i; } } const r = new V3(); r.setComponent(bi, Math.sign(v.getComponent(bi)) || 1); skip.add(bi); return r; };
+  const c0 = axis(cols[0], used), c1 = axis(cols[1], used), c2 = new V3().crossVectors(c0, c1);
+  tm.makeBasis(c0, c1, c2); tq.setFromRotationMatrix(tm);
+  return new CANNON.Quaternion(tq.x, tq.y, tq.z, tq.w);
+}
+const qAxis = (axis, ang) => { const q = new CANNON.Quaternion(); q.setFromAxisAngle(new CANNON.Vec3(axis.x, axis.y, axis.z), ang); return q; };
 
 export class Interaction {
-  constructor({ scene, camera, world, equip, hall, player, sound, input, toast }) {
-    Object.assign(this, { scene, camera, world, equip, hall, player, sound, input });
+  constructor({ scene, camera, world, equip, hall, player, sound, input, toast, extras }) {
+    Object.assign(this, { scene, camera, world, equip, hall, player, sound, input, extras });
+    this.build = false;
     this.toast = toast || (() => {});
     this.rc = new THREE.Raycaster(); this.rc.near = 0.05;
     this.held = null; this.hover = null; this.hint = 'dot';
@@ -68,8 +83,9 @@ export class Interaction {
     this.context = {}; this.hint = 'dot';
     this.player.speedScale = 1;
     this.hands = {};
+    if (inp.buildPressed) { this.build = !this.build; document.body.classList.toggle('build', this.build); this.toast(this.build ? 'Baumodus an – Teile rasten in 90°-Schritten ein' : 'Baumodus aus'); }
 
-    if (this.player.gym) { if (this.held) this.release(); }
+    if (this.player.gym || this.player.busy) { if (this.held) this.release(); }
     else if (this.held) this._updateHeld(dt); else this._updateFree(dt);
     this._updateAnims(dt);
     // Tor
@@ -88,11 +104,17 @@ export class Interaction {
       const it = pick.item;
       this.hint = it.kind === 'roll' ? 'unroll' : it.kind === 'runner' ? 'reroll' : 'grab';
       this.context.grab = true; if (it.kind === 'roll' || it.kind === 'runner') this.context.unroll = true;
+      if (it.fixable) { this.context.fix = true; if (inp.fixPressed) this._toggleFix(it); }
+      if (it.loosenable) { this.context.loosen = true; if (inp.loosenPressed) this._loosen(it); }
       if (inp.unrollPressed && it.kind === 'roll') this.unroll(it);
       else if (inp.unrollPressed && it.kind === 'runner') this.reroll(it, pick.hit.point);
       else if (inp.actionDown) this.grab(pick);
     }
     if (!this.held && onSoft && !this.player.gym) this.context.gym = true;
+    if (!this.held && this.player.grounded && this.extras) {
+      const px = this.player.body.position.x, pz = this.player.body.position.z;
+      for (const L of this.extras.ladders()) { const rel = { x: px - L.c.x, y: pz - L.c.y }; if (Math.abs(rel.x * L.n.x + rel.y * L.n.y) < 1.1 && Math.abs(rel.x * L.w.x + rel.y * L.w.y) < L.halfW + 0.4 && this.player.feetY < 1.8) { this.context.climb = true; break; } }
+    }
     if (!this.held) { this.input.resetTouchGrab?.(); this.trail.visible = this.ring.visible = this.ring2.visible = false; }
   }
 
@@ -100,10 +122,34 @@ export class Interaction {
   grab(pick) {
     const it = pick.item, b = it.body, inp = this.input;
     if (it.kind === 'ball') { this._holdBall(it); return; }
+    const ex = this.extras;
+    if (it.kind === 'net') {
+      // Netz abhängen: am näheren Pfosten lösen, Rolle in die Hand
+      const hp = pick.hit.point, a = it.postA.body.position, bpos = it.postB.body.position;
+      const nearA = Math.hypot(hp.x - a.x, hp.z - a.z) < Math.hypot(hp.x - bpos.x, hp.z - bpos.z);
+      const keep = nearA ? it.postB : it.postA, from = nearA ? a : bpos;
+      const roll = ex.removeNet(it, keep, { x: hp.x, y: Math.max(1.0, hp.y), z: hp.z });
+      this.toast('Netz ausgehängt');
+      return this.grab({ item: roll, hit: { point: new V3(roll.body.position.x, roll.body.position.y, roll.body.position.z), object: { userData: {} } }, dist: pick.dist });
+    }
+    if (it.fixed) {
+      if (it.kind === 'post') ex.unfixPost(it); else if (it.kind === 'bar') ex.unfixBar(it);
+      else { this.toast('Fest montiert – mit Q lösen'); return; }
+    }
+    if (it.mount) ex.unmount(it);
+    if (it.kind === 'swing') {
+      const dist = clamp(this.camPos.distanceTo(pick.hit.point), 0.6, 2.4);
+      const anchor = new CANNON.Vec3(); b.pointToLocalFrame(new CANNON.Vec3(pick.hit.point.x, pick.hit.point.y, pick.hit.point.z), anchor);
+      const t = new V3().copy(this.camPos).addScaledVector(this.camDir, dist);
+      this.held = { item: it, mode: 'swing', t0: performance.now(), dist, anchor, moved: 0, startCam: this.camPos.clone(), ang0: it.ang, phi0: ex.swingAngleFromPoint(it, t.x, t.z) };
+      it.held = true; this.sound.grab(pick.hit.point); return;
+    }
     // Griffpunkt in Körperkoordinaten
     const anchor = new CANNON.Vec3(); b.pointToLocalFrame(new CANNON.Vec3(pick.hit.point.x, pick.hit.point.y, pick.hit.point.z), anchor);
     let horizontal = false;
-    if (it.kind === 'cart') {
+    if (it.casters && !it.handleLocal) horizontal = true;
+    if (it.horizontal) horizontal = true;
+    if (it.kind === 'cart' && it.handleLocal) {
       horizontal = true;
       const hp = it.handleLocal;
       if (pick.hit.object.userData.handle) anchor.set(clamp(anchor.x, -hp.x - 0.4, hp.x + 0.4), hp.y, hp.z);
@@ -115,8 +161,14 @@ export class Interaction {
     this.held = {
       item: it, mode: 'drag', anchor, horizontal, dist, t0: performance.now(), startCam: this.camPos.clone(),
       holdY: pick.hit.point.y, yaw: Math.atan2(fwd.x, fwd.z), yawTarget: Math.atan2(fwd.x, fwd.z), origAngDamp: b.angularDamping,
-      anchor2: anchor.clone(), moved: 0,
+      anchor2: anchor.clone(), moved: 0, carry: !!it.carry, qt: null,
     };
+    if (it.carry) { this.held.anchor.set(0, 0, 0); this.held.anchor2.set(0, 0, 0); this.held.dist = 0.8; }
+    if (it.kind === 'post') { this.held.anchor.set(0, 0, 0); this.held.anchor2.set(0, 0, 0); this.held.dist = clamp(this.held.dist, 0.8, 1.1); }
+    if (this.build && BUILD_KINDS.has(it.kind) && !it.casters) this.held.qt = snapQuat(b.quaternion);
+    else if (it.kind === 'post') this.held.qt = new CANNON.Quaternion(0, 0, 0, 1);
+    else if (it.carry) this.held.qt = qAxis(Y3, this.player.yaw);
+    else if (it.kind === 'bar' || it.kind === 'netroll') { const ax = b.quaternion.vmult(new CANNON.Vec3(it.kind === 'bar' ? 1 : 0, 0, it.kind === 'bar' ? 0 : 0)); this.held.qt = it.kind === 'bar' ? qAxis(Y3, Math.atan2(-ax.z, ax.x)) : null; }
     // zweite Hand: zur Objektmitte hin versetzt
     const side = anchor.x > 0 ? -1 : 1; this.held.anchor2.x += side * (it.kind === 'cart' ? 0.32 : 0.35);
     if (it.kind === 'cart' || it.kind === 'goal') b.angularDamping = Math.max(b.angularDamping, 0.7); else b.angularDamping = 0.85;
@@ -139,8 +191,10 @@ export class Interaction {
     if (h.mode === 'ball') {
       b.type = CANNON.Body.DYNAMIC; b.mass = BALLS[it.ballType].m; b.updateMassProperties(); b.collisionResponse = true;
       if (vel) { b.velocity.copy(vel.v); b.angularVelocity.copy(vel.w); }
-    } else b.angularDamping = h.origAngDamp;
+    } else if (h.mode === 'swing') { if (it.target < 0.16) it.target = 0; }
+    else b.angularDamping = h.origAngDamp;
     this.held = null; this.input.resetTouchGrab?.();
+    if (h.mode === 'drag') this._afterRelease(it, h);
     this.trail.visible = this.ring.visible = this.ring2.visible = false;
   }
 
@@ -148,16 +202,20 @@ export class Interaction {
     const h = this.held, it = h.item, inp = this.input;
     if (h.mode === 'ball') return this._updateBall(dt);
 
+    if (h.mode === 'swing') return this._updateSwing(dt);
     this.hint = 'rotate'; this.context.grab = true; this.context.rotate = true; this.context.drop = true;
+    if (this.build) { this.context.rotx = true; this.context.rotz = true; }
+    if (it.fixable && !it.fixed) { this.context.fix = true; if (inp.fixPressed) { const itm = it; this.release(); this._toggleFix(itm); return; } }
+    if (h.qt) this._rotateTarget(h, it, inp);
     if (it.kind === 'roll' || it.kind === 'runner') this.context.unroll = true;
     // Drehen (R / Mausrad / Button): 15° pro Rasterschritt, R = 45°
-    if (inp.rotatePressed) h.yawTarget += inp.rotatePressed * (Math.abs(inp.rotatePressed) >= 1 ? Math.PI / 4 : Math.PI / 12);
+    if (inp.rotatePressed && !h.qt) h.yawTarget += inp.rotatePressed * (Math.abs(inp.rotatePressed) >= 1 ? Math.PI / 4 : Math.PI / 12);
     const b = it.body, anchorW = b.pointToWorldFrame(h.anchor, new CANNON.Vec3());
     const d = Math.hypot(anchorW.x - this.camPos.x, anchorW.y - this.camPos.y, anchorW.z - this.camPos.z);
     h.moved = Math.max(h.moved, this.camPos.distanceTo(h.startCam));
     // Hände: nebeneinander am Griffpunkt (rechte Hand rechts, linke links – keine gekreuzten Arme)
     const rightV = this.camRight.clone().setY(0).normalize();
-    const hr = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, 0.17), hl = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, -0.17);
+    const hr = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, h.carry ? 0.3 : 0.17), hl = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, h.carry ? -0.3 : -0.17);
     this.hands = { right: { pos: hr, weight: 1, grip: 0 }, left: { pos: hl, weight: 1, grip: 0 } };
     // Gewicht bremst den Spieler
     this.player.speedScale = clamp(1 - (b.mass + this._stackMass(it)) / 520, 0.5, 1);
@@ -181,7 +239,9 @@ export class Interaction {
     const it = h.item, b = it.body; b.wakeUp?.();
     const aw = b.pointToWorldFrame(h.anchor, this._tmp);
     const t = new V3().copy(this.camPos).addScaledVector(this.camDir, h.dist);
-    if (h.horizontal) t.y = h.holdY; else t.y = clamp(t.y, 0.1, 1.5);
+    if (h.carry) { const fl = Math.hypot(this.camDir.x, this.camDir.z) || 1; t.set(this.camPos.x + this.camDir.x / fl * h.dist, this.camPos.y - 0.62, this.camPos.z + this.camDir.z / fl * h.dist); }
+    else if (it.kind === 'post') t.y = 1.3;
+    else if (h.horizontal) t.y = h.holdY; else t.y = clamp(t.y, 0.1, 1.5);
     const err = new CANNON.Vec3(t.x - aw.x, t.y - aw.y, t.z - aw.z);
     const m = b.mass, Kp = clamp(m, 10, 40) * 60, Kd = 1.8 * Math.sqrt(Kp * m);
     const v = b.getVelocityAtWorldPoint(aw, new CANNON.Vec3());
@@ -190,12 +250,80 @@ export class Interaction {
     const maxF = it.kind === 'cart' ? 900 : 650, fl = F.length(); if (fl > maxF) F.scale(maxF / fl, F);
     b.applyForce(F, aw.vsub(b.position, new CANNON.Vec3()));
     // Gier stabilisieren (Platzieren von Matten, Kästen, Läufern, Toren)
-    if (LIGHT_KINDS.has(it.kind)) {
+    if (h.qt) this._orientTorque(b, h.qt);
+    else if (LIGHT_KINDS.has(it.kind)) {
       const f = new CANNON.Vec3(0, 0, 1); b.quaternion.vmult(f, f);
       const yaw = Math.atan2(f.x, f.z), e = wrap(h.yawTarget - yaw);
       const I = Math.max(b.inertia.y, 1);
       b.torque.y += clamp(I * (22 * e - 7 * b.angularVelocity.y), -400, 400);
     }
+  }
+
+  /** Drehmoment Richtung Ziel-Orientierung (Weltachsen), gedämpft */
+  _orientTorque(b, qt, kp = 34, kd = 9) {
+    const e = qt.mult(b.quaternion.inverse());
+    let w = e.w, x = e.x, y = e.y, z = e.z; if (w < 0) { w = -w; x = -x; y = -y; z = -z; }
+    const sn = Math.hypot(x, y, z), ang = 2 * Math.atan2(sn, w), k = sn > 1e-6 ? 1 / sn : 0;
+    const av = b.angularVelocity, q = b.quaternion;
+    // gewünschte Winkelbeschleunigung (Welt) -> lokal -> mit Hauptträgheit skalieren -> zurück
+    const al = q.inverse().vmult(new CANNON.Vec3(kp * ang * x * k - kd * av.x, kp * ang * y * k - kd * av.y, kp * ang * z * k - kd * av.z));
+    const tl = q.vmult(new CANNON.Vec3(al.x * b.inertia.x, al.y * b.inertia.y, al.z * b.inertia.z));
+    let tx = tl.x, ty = tl.y, tz = tl.z;
+    const m = Math.hypot(tx, ty, tz), cap = 1400; if (m > cap) { tx *= cap / m; ty *= cap / m; tz *= cap / m; }
+    b.torque.x += tx; b.torque.y += ty; b.torque.z += tz;
+  }
+  /** R/T/V: Zielorientierung der gehaltenen Teile drehen (Baumodus: exakt 90°) */
+  _rotateTarget(h, it, inp) {
+    const step = this.build ? Math.PI / 2 : Math.PI / 4;
+    const snapAx = (v) => (Math.abs(v.x) > Math.abs(v.z) ? new V3(Math.sign(v.x), 0, 0) : new V3(0, 0, Math.sign(v.z) || 1));
+    const apply = (axis, n) => { h.qt = qAxis(axis, step * n).mult(h.qt); if (this.build) h.qt = snapQuat(h.qt); };
+    if (inp.rotatePressed) apply(Y3, Math.sign(inp.rotatePressed) * (Math.abs(inp.rotatePressed) >= 0.99 || this.build ? 1 : 0.34));
+    if (this.build && it.kind !== 'post') {
+      const right = snapAx(this.camRight.clone().setY(0)), fwd = snapAx(this.camDir.clone().setY(0));
+      if (inp.rotXPressed) apply(right, Math.sign(inp.rotXPressed));
+      if (inp.rotZPressed) apply(fwd, Math.sign(inp.rotZPressed));
+    }
+  }
+  _toggleFix(it) {
+    const ex = this.extras;
+    if (!it.fixable) return;
+    if (it.fixed) { it.fixed = false; setStatic(it.body, false); this.toast('Gelöst'); this.sound.grab(it.body.position); }
+    else {
+      if (it.mount) ex.unmount(it);
+      setStatic(it.body, true); it.fixed = true; this.toast('Fest montiert'); this.sound.metal?.(it.body.position, 3);
+    }
+  }
+  _loosen(it) {
+    const ex = this.extras;
+    if (it.kind === 'bigbox') { if (it.fixed) { this.toast('Erst mit Q lösen'); return; } ex.loosenBigBox(it); }
+    else ex.tightenBigBox(it);
+  }
+  /** Nach dem Loslassen: einrasten (Baumodus-Raster, Bodenhülse, Reck, Netz, Wagen-Halterung) */
+  _afterRelease(it, h) {
+    const ex = this.extras, b = it.body;
+    if (this.build && BUILD_KINDS.has(it.kind) && !it.casters && h.qt) {
+      b.quaternion.copy(snapQuat(b.quaternion)); b.position.x = Math.round(b.position.x * 20) / 20; b.position.z = Math.round(b.position.z * 20) / 20;
+      b.angularVelocity.set(0, 0, 0); b.velocity.set(0, 0, 0);
+    }
+    if (it.kind === 'post') {
+      const up = b.quaternion.vmult(new CANNON.Vec3(0, 1, 0)), bot = { x: b.position.x - up.x * 1.275, y: b.position.y - up.y * 1.275, z: b.position.z - up.z * 1.275 };
+      const sk = ex.nearestSocket(bot.x, bot.z, 0.45);
+      if (sk && up.y > 0.8 && bot.y < 1.1) ex.fixPost(it, sk);
+    } else if (it.kind === 'bar') ex.tryMountBar(it);
+    else if (it.kind === 'netroll') ex.tryNetRelease(it);
+    else if (it.kind === 'goal' || it.kind === 'bigmat') ex.tryMount(it);
+  }
+  _updateSwing(dt) {
+    const h = this.held, it = h.item, inp = this.input, ex = this.extras;
+    this.hint = 'rotate'; this.context.grab = true; this.context.drop = true;
+    const t = new V3().copy(this.camPos).addScaledVector(this.camDir, h.dist);
+    it.target = clamp(h.ang0 + (ex.swingAngleFromPoint(it, t.x, t.z) - h.phi0), 0, 2.7);
+    const aw = it.body.pointToWorldFrame(h.anchor, new CANNON.Vec3());
+    const rightV = this.camRight.clone().setY(0).normalize();
+    this.hands = { right: { pos: new V3(aw.x, aw.y, aw.z).addScaledVector(rightV, 0.12), weight: 1, grip: 0 }, left: { pos: new V3(aw.x, aw.y - 0.1, aw.z).addScaledVector(rightV, -0.12), weight: 1, grip: 0 } };
+    h.moved = Math.max(h.moved, this.camPos.distanceTo(h.startCam));
+    const d = Math.hypot(aw.x - this.camPos.x, aw.y - this.camPos.y, aw.z - this.camPos.z);
+    if (inp.actionUp || (!inp.actionHeld && !inp.isTouch) || inp.dropPressed || d > PLAYER.reach + 1.8) this.release();
   }
 
   // ------------------------------------------------------------------ Ball halten, zielen, werfen

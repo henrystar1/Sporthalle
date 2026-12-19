@@ -12,6 +12,7 @@ export class Input {
     this.rotatePressed = 0;                  // -1 / +1 (Schritte)
     this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false;
     this.gymPressed = null;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false;
     this.locked = false; this.isTouch = false; this.started = false;
     this.keys = new Set();
     this.sens = 0.0022;
@@ -32,7 +33,12 @@ export class Input {
         case 'Space': this.jumpPressed = true; this.jumpHeld = true; e.preventDefault(); break;
         case 'KeyR': this.rotatePressed += e.shiftKey ? -1 : 1; break;
         case 'KeyG': this.dropPressed = true; break;
-        case 'KeyE': this.doorPressed = true; break;
+        case 'KeyE': this.doorPressed = true; this.climbPressed = true; break;
+        case 'KeyB': this.buildPressed = true; break;
+        case 'KeyT': this.rotXPressed += e.shiftKey ? -1 : 1; break;
+        case 'KeyV': this.rotZPressed += e.shiftKey ? -1 : 1; break;
+        case 'KeyQ': this.fixPressed = true; break;
+        case 'KeyX': this.loosenPressed = true; break;
         case 'KeyF': this.gymPressed = 'roll'; break;
         case 'Digit1': this.gymPressed = 'roll'; break;
         case 'Digit2': this.gymPressed = 'cartwheel'; break;
@@ -126,6 +132,12 @@ export class Input {
           case 'rotate': this.rotatePressed += 1; break;
           case 'throw': this.aimHeld = true; break;
           case 'door': this.doorPressed = true; break;
+          case 'climb': this.climbPressed = true; break;
+          case 'build': this.buildPressed = true; break;
+          case 'rotx': this.rotXPressed += 1; break;
+          case 'rotz': this.rotZPressed += 1; break;
+          case 'fix': this.fixPressed = true; break;
+          case 'loosen': this.loosenPressed = true; break;
           case 'unroll': this.unrollPressed = true; break;
           case 'gym': document.getElementById('gym-menu').classList.toggle('open'); break;
         }
@@ -162,13 +174,14 @@ export class Input {
     this.lookDX = this.lookDY = 0; this.jumpPressed = false;
     this.actionDown = false; this.actionUp = false;
     this.rotatePressed = 0; this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false; this.gymPressed = null;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false;
   }
 
   /** Kontext-Buttons ein-/ausblenden: set = { grab: true, drop: false, ... } */
   setContext(set) {
     if (!this.buttons) return;
     for (const [k, el] of Object.entries(this.buttons)) {
-      if (k === 'jump') continue;
+      if (k === 'jump' || k === 'build') continue;
       el.classList.toggle('show', !!set[k]);
     }
     if (this.buttons.grab) this.buttons.grab.classList.toggle('active', this.touchGrab);

@@ -54,6 +54,16 @@
   .tbtn[data-act="drop"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(134px, calc(env(safe-area-inset-bottom) + 110px)); width: 52px; height: 52px; }
   .tbtn[data-act="unroll"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   .tbtn[data-act="gym"] { right: max(30px, env(safe-area-inset-right)); bottom: max(190px, calc(env(safe-area-inset-bottom) + 170px)); }
+  .tbtn[data-act="build"] { left: max(20px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); width: 50px; height: 50px; opacity: .6; visibility: visible; transform: none; }
+  body.build .tbtn[data-act="build"] { background: rgba(255,200,60,.55); }
+  .tbtn[data-act="rotx"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(212px, calc(env(safe-area-inset-bottom) + 190px)); width: 52px; height: 52px; }
+  .tbtn[data-act="rotz"] { right: max(176px, calc(env(safe-area-inset-right) + 156px)); bottom: max(212px, calc(env(safe-area-inset-bottom) + 190px)); width: 52px; height: 52px; }
+  .tbtn[data-act="fix"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="loosen"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="climb"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  #buildbadge { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px; background: rgba(255,196,50,.9); color: #1a1405; font: 600 13px system-ui, sans-serif; display: none; z-index: 12; pointer-events: none; }
+  body.build #buildbadge { display: block; }
+  #quality { margin: 4px 0 6px; font-size: 13.5px; color: #9aa6b6; } #quality button { margin: 0 3px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.3); background: transparent; color: #dfe5ee; cursor: pointer; font-size: 13.5px; } #quality button.on { background: #f2f4f7; color: #11161d; font-weight: 700; }
   #gym-menu { position: fixed; right: max(100px, calc(env(safe-area-inset-right) + 90px)); bottom: max(190px, calc(env(safe-area-inset-bottom) + 170px)); display: none; flex-direction: column; gap: 8px; pointer-events: auto; }
   #gym-menu.open { display: flex; }
   #gym-menu button { pointer-events: auto; touch-action: none; padding: 10px 16px; border-radius: 22px; border: 1.5px solid rgba(255,255,255,.35); background: rgba(20,26,34,.62); backdrop-filter: blur(6px); color: #fff; font-size: 15px; text-align: left; }
@@ -81,6 +91,7 @@
 </div>
 <div id="charge"><i></i></div>
 <div id="toast"></div>
+<div id="buildbadge">Baumodus · R/T/V drehen 90° · B beenden</div>
 <div id="hint-bottom">Esc: Maus lösen</div>
 
 <div id="touch-ui">
@@ -93,6 +104,12 @@
   <button class="tbtn" data-act="drop" aria-label="Loslassen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l14 14M21 7L7 21"/></svg></button>
   <button class="tbtn" data-act="unroll" aria-label="Ausrollen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="17" r="5.5"/><circle cx="10" cy="17" r="1.6"/><path d="M15.5 12.5L29 12.5M15.5 21.5L29 21.5M29 12.5V21.5"/></svg></button>
   <button class="tbtn" data-act="gym" aria-label="Turnen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="5.5" r="2.4"/><path d="M14 8v7M14 15l-5 7M14 15l5 7M6 11l8-2 8 2"/></svg></button>
+  <button class="tbtn" data-act="build" aria-label="Baumodus"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14l11-7 11 7v12l-11 7-11-7z"/><path d="M6 14l11 7 11-7M17 21v12"/></svg></button>
+  <button class="tbtn" data-act="rotx" aria-label="Kippen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 22a9 9 0 0116 0"/><path d="M25 14v8h-8"/></svg></button>
+  <button class="tbtn" data-act="rotz" aria-label="Rollen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11a9 9 0 010 14"/><path d="M18 8l-8 3 3 8"/></svg></button>
+  <button class="tbtn" data-act="fix" aria-label="Fixieren"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="15" width="16" height="12" rx="2"/><path d="M12 15v-4a5 5 0 0110 0v4"/></svg></button>
+  <button class="tbtn" data-act="loosen" aria-label="Lockern"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="4"/><path d="M17 5v5M17 24v5M5 17h5M24 17h5"/></svg></button>
+  <button class="tbtn" data-act="climb" aria-label="Klettern"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5v24M24 5v24M10 10h14M10 16h14M10 22h14"/></svg></button>
   <div id="gym-menu">
     <button data-gym="roll">Rolle vorwärts</button><button data-gym="cartwheel">Rad</button><button data-gym="handstand">Handstand</button><button data-gym="salto">Salto</button>
   </div>
@@ -103,6 +120,7 @@
     <h1>Sporthalle Sandbox</h1>
     <p class="sub">Geräteräume öffnen, Matten ziehen, Bälle werfen, Turnen.</p>
     <button class="go" id="go" disabled>Lädt …</button>
+    <div id="quality">Grafik: <button data-q="low">Niedrig</button><button data-q="medium">Mittel</button><button data-q="high">Hoch</button></div>
     <div id="bar"><i></i></div>
     <table class="pc">
       <tr><td>W A S D · Shift</td><td>Gehen · Laufen</td></tr>
@@ -112,6 +130,10 @@
       <tr><td>Rechtsklick halten</td><td>Ball: zielen &amp; Wurfkraft aufladen, loslassen = werfen</td></tr>
       <tr><td>Klick auf Bodenläufer</td><td>Aus- bzw. wieder aufrollen</td></tr>
       <tr><td>1 · 2 · 3 · 4 (F)</td><td>Turnen auf Matte: Rolle · Rad · Handstand · Salto</td></tr>
+      <tr><td>B</td><td>Baumodus: gehaltene Teile rasten in 90°-Schritten ein (R = Gier, T = Kippen, V = Rollen)</td></tr>
+      <tr><td>Q · X</td><td>Fixieren/Lösen (Kasten, Balken, Barren, Tor) · Kasten lockern/festziehen</td></tr>
+      <tr><td>E · Leertaste</td><td>Sprossenwand besteigen · an Reck/Barren springen &amp; hangeln (W/S ziehen, A/D hangeln)</td></tr>
+      <tr><td>Pfosten</td><td>in Bodenhülse stellen, Reckstange/Netz dazwischen einhängen</td></tr>
       <tr><td>G · E</td><td>Loslassen · Tor betätigen</td></tr>
     </table>
     <table class="pad">
