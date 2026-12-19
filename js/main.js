@@ -10,6 +10,9 @@ import { Player } from './player.js';
 import { Interaction } from './interaction.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
+import { Net } from './net.js';
+import { Game } from './minigame.js';
+import { LobbyUI } from './lobby-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -57,22 +60,36 @@ const input = new Input(canvas);
 const player = new Player({ scene, camera, world, sound, toast, extras });
 const inter = new Interaction({ scene, camera, world, equip, hall, player, sound, input, toast, extras });
 
+const net = new Net({ scene, world, equip, extras, hall, player, inter, input, camera, toast, sound });
+const game = new Game({ net, equip, scene, player, camera, toast });
+let ui = null;
+
 // Rollverhalten der Wagen (Lenkrollen) in jedem Physik-Substep
-world.addEventListener('preStep', () => { for (const it of equip.items) if (it.kind === 'cart' || it.casters) { if (!it.fixed) P.applyCasters(it.body, it.effMass ? it.effMass() : null, !it.held); } });
+world.addEventListener('preStep', () => { if (net.isClient) return; for (const it of equip.items) if (it.kind === 'cart' || it.casters) { if (!it.fixed) P.applyCasters(it.body, it.effMass ? it.effMass() : null, !it.held); } });
 
 // ---------------------------------------------------------------- Start / Eingabe
 const goBtn = $('go'), bar = $('bar').firstElementChild;
 const startOverlay = $('start');
 function start() {
-  sound.init(); input.started = true; startOverlay.style.display = 'none';
+  sound.init(); input.started = true; document.body.classList.add('started'); startOverlay.style.display = 'none';
   if (!input.isTouch) canvas.requestPointerLock?.();
   canvas.focus();
 }
 input.onFirstGesture = () => sound.init();
 goBtn.addEventListener('click', start);
-input.onLockChange = (locked) => { if (!locked && input.started && !input.isTouch) { startOverlay.style.display = 'flex'; goBtn.textContent = 'Weiter'; } };
+input.onLockChange = (locked) => { if (!locked && !ui?.open && input.started && !input.isTouch) { startOverlay.style.display = 'flex'; goBtn.textContent = 'Weiter'; } };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 renderer.setSize(innerWidth, innerHeight);
+
+// Flugbahn-Vorschau auf Clients (die Interaktion läuft beim Host)
+const trailLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 30 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false }));
+const trailRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthTest: false }));
+trailRing.rotation.x = -Math.PI / 2; trailLine.visible = trailRing.visible = false; trailLine.frustumCulled = false; trailLine.renderOrder = trailRing.renderOrder = 6; scene.add(trailLine, trailRing);
+function drawTrail(tr) {
+  const on = !!tr?.pts; trailLine.visible = trailRing.visible = on; if (!on) return;
+  const a = trailLine.geometry.attributes.position; for (let i = 0; i < 30; i++) a.setXYZ(i, tr.pts[i * 3] ?? 0, tr.pts[i * 3 + 1] ?? 0, tr.pts[i * 3 + 2] ?? 0); a.needsUpdate = true;
+  trailRing.position.set(tr.ring[0], tr.ring[1] + 0.02, tr.ring[2]);
+}
 
 // ---------------------------------------------------------------- Hauptschleife
 let _last = performance.now();
@@ -83,20 +100,22 @@ const stats = { fps: 0 };
 
 function frame() {
   const _now = performance.now(); const dt = Math.min((_now - _last) / 1000, 0.05); _last = _now;
-  const active = input.started && (input.locked || input.isTouch || params.has('free'));
+  const active = input.started && !ui?.open && (input.locked || input.isTouch || params.has('free'));
   if (active || params.has('free')) {
     player.pre(dt, input);
     world.step(P.FIXED_DT, dt, 4);
-    player.post(dt, input, inter.hands);
+    player.post(dt, input, net.isClient ? (inter.netHands || {}) : inter.hands);
     const res = inter.update(dt);
     // HUD
     crosshair.dataset.hint = res.hint;
     input.setContext(res.context);
-    chargeEl.style.opacity = inter.aiming ? 1 : 0; chargeBar.style.width = (inter.held?.charge || 0) * 100 + '%';
+    if (net.isClient) { const tr = net.remoteTrail, on = !!tr?.pts; chargeEl.style.opacity = on ? 1 : 0; chargeBar.style.width = (net.myCharge || 0) * 100 + '%'; drawTrail(tr); }
+    else { chargeEl.style.opacity = inter.aiming ? 1 : 0; chargeBar.style.width = (inter.held?.charge || 0) * 100 + '%'; }
   } else {
     world.step(P.FIXED_DT, dt, 4);
     player.post(dt, input, {});
   }
+  net.update(dt); if (!net.online) game.update(dt); ui?.tick(dt);
   extras.update(dt); equip.update(); hall.update(dt);
 
   // Sonne/Schatten folgt dem Spieler
@@ -113,6 +132,7 @@ function frame() {
   }
   sound.setCartRoll(cartV > 0.15 ? cartV : 0, cartPos); sound.setDrag(drag > 0.2 && inter.held ? drag : 0, dragPos);
 
+  net.collectInput(input);
   input.endFrame();
   renderer.render(scene, camera);
 
@@ -121,12 +141,25 @@ function frame() {
 }
 
 // Ladebalken (Texturen sind prozedural – es gibt nur kurze Wartezeit)
-bar.style.width = '100%'; goBtn.disabled = false; goBtn.textContent = 'Spielen';
+bar.style.width = '100%'; goBtn.disabled = false; goBtn.textContent = 'Einzelspiel / Aufbauen';
+ui = new LobbyUI({ game, net, input, canvas, startGame: start });
+{
+  const nameEl = $('mp-name'), codeEl = $('mp-code'), hostB = $('mp-host'), joinB = $('mp-join'), msg = $('mp-msg');
+  try { nameEl.value = localStorage.getItem('sh_name') || ''; } catch (_) {}
+  const jc = params.get('join'); if (jc) { codeEl.value = jc.toUpperCase(); }
+  hostB.disabled = joinB.disabled = false;
+  const nm = () => { const n = nameEl.value.trim() || 'Spieler'; try { localStorage.setItem('sh_name', n); } catch (_) {} net.myName = n; net.players.get(0).name = n; return n; };
+  const run = async (b, fn) => { msg.textContent = ''; hostB.disabled = joinB.disabled = true; try { await fn(); start(); ui.toggle(true); } catch (e) { msg.textContent = e.message || String(e); } hostB.disabled = joinB.disabled = false; };
+  goBtn.addEventListener('click', () => nm());
+  hostB.addEventListener('click', () => run(hostB, () => net.hostLobby(nm())));
+  joinB.addEventListener('click', () => { if (!codeEl.value.trim()) { msg.textContent = 'Bitte Code eingeben'; return; } run(joinB, () => net.joinLobby(codeEl.value, nm())); });
+  if (jc) { joinB.focus(); msg.textContent = 'Lobby ' + jc.toUpperCase() + ' – Namen eingeben und beitreten'; }
+}
 // Grafikstufen-Auswahl (Neustart nötig, da Antialiasing/Schattenkarte beim Start gesetzt werden)
 for (const b of document.querySelectorAll('#quality [data-q]')) {
   b.classList.toggle('on', b.dataset.q === qname);
   b.addEventListener('click', () => { try { localStorage.setItem('sh_quality', b.dataset.q); } catch (_) {} const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.toString(); });
 }
-window.__game = { extras, qname, scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
+window.__game = { net, game, ui, extras, qname, scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
 requestAnimationFrame(frame);
-if (params.has('auto')) { input.started = true; startOverlay.style.display = 'none'; }
+if (params.has('auto')) { input.started = true; document.body.classList.add('started'); startOverlay.style.display = 'none'; }

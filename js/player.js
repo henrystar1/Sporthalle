@@ -20,7 +20,7 @@ export class Player {
     this.feetY = 0; this.vy = 0; this.grounded = true; this.surf = null; this.onSoft = false;
     this.vel = new THREE.Vector2(); this.speed = 0;
     this.dip = 0; this.dipV = 0; this.camOffset = 0; this.bounceBoost = 0;
-    this.speedScale = 1;
+    this.speedScale = 1; this.carried = new Set();
     this.gym = null;
     this.stepIndex = 0; this.lastSpeed = 0; this.lastDir = new THREE.Vector2();
     this.eyeBase = PLAYER.eye;
@@ -78,7 +78,7 @@ export class Player {
     if (len > 0.1) {
       const nx = tx / len, nz = tz / len;
       const ahead = this._ground(b.position.x + nx * 0.42, b.position.z + nz * 0.42, this.feetY + 1.3);
-      if (ahead.y - this.feetY > PLAYER.stepMax + 0.01 && ahead.body) { tx = 0; tz = 0; }
+      if (ahead.y - this.feetY > PLAYER.stepMax + 0.01 && ahead.body && !this.carried?.has(ahead.body)) { tx = 0; tz = 0; }
     }
     const k = this.grounded ? Math.min(1, dt * 11) : Math.min(1, dt * 2.2);
     this.vel.x += (tx - this.vel.x) * k; this.vel.y += (tz - this.vel.y) * k;
@@ -186,6 +186,10 @@ export class Player {
     const toLocal = (h) => h && { weight: h.weight, pos: this.avatar.root.worldToLocal(h.pos.clone()), grip: h.grip, pole: h.pole ? h.pole.clone().transformDirection(new THREE.Matrix4().copy(this.avatar.root.matrixWorld).invert()) : null };
     const bh = this.busyHands;
     const hh = { left: toLocal((ghands && ghands.left) || (bh && bh.left) || hands.left), right: toLocal((ghands && ghands.right) || (bh && bh.right) || hands.right) };
+    const _hw = (h) => h ? [h.pos.x, h.pos.y, h.pos.z, h.weight ?? 1, h.grip ?? 0].map(v => Math.round(v * 1000) / 1000) : null;
+    const _sp = this.gym || this.busy ? 0 : (this.grounded ? this.speed : this.speed * 0.5);
+    this.poseOut = { speed: _sp, md: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1), dip: this.dip, pitch: this.pitch, crouch, lean, sprint: this.speed > 4,
+      handsW: [_hw((ghands && ghands.left) || (bh && bh.left) || hands.left), _hw((ghands && ghands.right) || (bh && bh.right) || hands.right)] };
     this.avatar.update(dt, {
       speed: this.gym || this.busy ? 0 : (this.grounded ? this.speed : this.speed * 0.5), moveDir: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1),
       dip: this.dip, hands: hh, lookPitch: this.pitch, pose: { crouch, lean }, sprint: this.speed > 4,

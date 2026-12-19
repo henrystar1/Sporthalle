@@ -60,6 +60,7 @@
   .tbtn[data-act="rotz"] { right: max(176px, calc(env(safe-area-inset-right) + 156px)); bottom: max(212px, calc(env(safe-area-inset-bottom) + 190px)); width: 52px; height: 52px; }
   .tbtn[data-act="fix"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   .tbtn[data-act="loosen"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="catch"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 120px)); }
   .tbtn[data-act="climb"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   #buildbadge { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px; background: rgba(255,196,50,.9); color: #1a1405; font: 600 13px system-ui, sans-serif; display: none; z-index: 12; pointer-events: none; }
   body.build #buildbadge { display: block; }
@@ -69,6 +70,42 @@
   #gym-menu button { pointer-events: auto; touch-action: none; padding: 10px 16px; border-radius: 22px; border: 1.5px solid rgba(255,255,255,.35); background: rgba(20,26,34,.62); backdrop-filter: blur(6px); color: #fff; font-size: 15px; text-align: left; }
   #hint-bottom { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); color: rgba(255,255,255,.4); font-size: 11.5px; letter-spacing: .02em; pointer-events: none; transition: opacity 1.5s; }
   body.touch #hint-bottom { display: none; }
+
+  /* Multiplayer: Startmenü, Lobby-Panel, HUD */
+  #mp { margin: 16px auto 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; max-width: 560px; }
+  #mp input { padding: 10px 14px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.3); background: rgba(255,255,255,.07); color: #fff; font-size: 15px; user-select: text; width: 150px; }
+  #mp input#mp-code { width: 96px; text-transform: uppercase; letter-spacing: .12em; text-align: center; }
+  #mp button { padding: 10px 18px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.4); background: transparent; color: #fff; font-size: 15px; cursor: pointer; }
+  #mp button:disabled { opacity: .5; }
+  #mp-msg { width: 100%; min-height: 18px; font-size: 13px; color: #ffb4a8; }
+  #lobbybtn { position: fixed; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); z-index: 12; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.4); background: rgba(20,26,34,.5); color: #fff; font-size: 18px; display: none; }
+  body.started #lobbybtn { display: block; } body:not(.touch) #lobbybtn { opacity: .55; }
+  #lobby { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 40; background: rgba(14,18,25,.94); backdrop-filter: blur(10px); color: #e6ebf2; padding: 12px 14px 30px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; font-size: 13.5px; user-select: text; }
+  #lobby.on { transform: none; }
+  #lobby .ph { display: flex; justify-content: space-between; align-items: center; font-size: 16px; margin-bottom: 8px; }
+  #lobby section, #lobby details { border-top: 1px solid rgba(255,255,255,.1); padding: 10px 0; }
+  #lobby summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+  #lobby h4 { margin: 0 0 6px; }
+  #lobby p.dim, #lobby .dim { color: #94a0b0; font-size: 12.5px; margin: 6px 0; }
+  #lobby .code { font-size: 38px; letter-spacing: .2em; font-weight: 800; text-align: center; margin: 4px 0 8px; user-select: text; }
+  #lobby .linkrow, #lobby .pr, #lobby .btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 5px 0; }
+  #lobby .pr .nm { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lobby .linkrow input { flex: 1; min-width: 0; }
+  #lobby input[type=text], #lobby input[type=number], #lobby select { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; padding: 6px 8px; font-size: 13px; min-width: 0; }
+  #lobby input[type=number] { width: 66px; } #lobby input[type=color] { width: 40px; height: 32px; border: 0; background: none; padding: 0; }
+  #lobby .pr.n { gap: 4px; } #lobby .pr input[type=text] { flex: 1; }
+  #lobby button { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 7px 11px; font-size: 13px; cursor: pointer; }
+  #lobby button:disabled { opacity: .4; cursor: default; } #lobby button.on, #lobby .chip.on { background: #f2f4f7; color: #11161d; }
+  #lobby button.pri { background: #3ba55c; border-color: #3ba55c; font-weight: 700; padding: 10px 16px; font-size: 15px; }
+  #lobby button.warn { background: #c0392b; border-color: #c0392b; } #lobby button.ghost { background: transparent; } #lobby button.x { padding: 4px 9px; }
+  #lobby .chip { border-radius: 999px; padding: 4px 11px; }
+  #lobby .zone, #lobby .rule { background: rgba(255,255,255,.05); border-radius: 10px; padding: 6px 8px; margin: 8px 0; }
+  #lobby .big { font-size: 20px; font-weight: 700; margin: 6px 0; } #lobby .foot { color: #ffd479; min-height: 18px; margin-top: 8px; }
+  #gamehud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 11; display: none; text-align: center; color: #fff; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+  #gamehud .row { display: inline-flex; gap: 18px; align-items: center; padding: 6px 16px; border-radius: 999px; background: rgba(15,18,24,.6); backdrop-filter: blur(5px); font-size: 17px; }
+  #gamehud .tm { font-variant-numeric: tabular-nums; opacity: .85; min-width: 48px; } #gamehud .me { font-size: 13px; margin-top: 5px; opacity: .9; }
+  #gamehud .big { font-size: 28px; font-weight: 800; padding: 10px 24px; border-radius: 16px; background: rgba(15,18,24,.7); margin-top: 18vh; }
+  body.touch #lobby { font-size: 15px; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -91,6 +128,9 @@
 </div>
 <div id="charge"><i></i></div>
 <div id="toast"></div>
+<div id="gamehud"></div>
+<button id="lobbybtn" aria-label="Lobby">☰</button>
+<div id="lobby"></div>
 <div id="buildbadge">Baumodus · R/T/V drehen 90° · B beenden</div>
 <div id="hint-bottom">Esc: Maus lösen</div>
 
@@ -110,6 +150,7 @@
   <button class="tbtn" data-act="fix" aria-label="Fixieren"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="15" width="16" height="12" rx="2"/><path d="M12 15v-4a5 5 0 0110 0v4"/></svg></button>
   <button class="tbtn" data-act="loosen" aria-label="Lockern"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="4"/><path d="M17 5v5M17 24v5M5 17h5M24 17h5"/></svg></button>
   <button class="tbtn" data-act="climb" aria-label="Klettern"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5v24M24 5v24M10 10h14M10 16h14M10 22h14"/></svg></button>
+  <button class="tbtn" data-act="catch" aria-label="Fangen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="5"/><path d="M5 22c2-9 6-13 12-13M29 22c-2-9-6-13-12-13"/></svg></button>
   <div id="gym-menu">
     <button data-gym="roll">Rolle vorwärts</button><button data-gym="cartwheel">Rad</button><button data-gym="handstand">Handstand</button><button data-gym="salto">Salto</button>
   </div>
@@ -120,6 +161,7 @@
     <h1>Sporthalle Sandbox</h1>
     <p class="sub">Geräteräume öffnen, Matten ziehen, Bälle werfen, Turnen.</p>
     <button class="go" id="go" disabled>Lädt …</button>
+    <div id="mp"><input id="mp-name" type="text" maxlength="16" placeholder="Dein Name" autocomplete="off"><button id="mp-host" disabled>Lobby erstellen</button><input id="mp-code" type="text" maxlength="5" placeholder="CODE" autocomplete="off"><button id="mp-join" disabled>Beitreten</button><div id="mp-msg"></div></div>
     <div id="quality">Grafik: <button data-q="low">Niedrig</button><button data-q="medium">Mittel</button><button data-q="high">Hoch</button></div>
     <div id="bar"><i></i></div>
     <table class="pc">
@@ -134,6 +176,8 @@
       <tr><td>Q · X</td><td>Fixieren/Lösen (Kasten, Balken, Barren, Tor) · Kasten lockern/festziehen</td></tr>
       <tr><td>E · Leertaste</td><td>Sprossenwand besteigen · an Reck/Barren springen &amp; hangeln (W/S ziehen, A/D hangeln)</td></tr>
       <tr><td>Pfosten</td><td>in Bodenhülse stellen, Reckstange/Netz dazwischen einhängen</td></tr>
+      <tr><td>C</td><td>Ball fangen (kurzes Zeitfenster, Ball vor dir)</td></tr>
+      <tr><td>L</td><td>Lobby &amp; Minigame-Editor · Z: Zonenecke setzen (Fadenkreuz auf den Boden)</td></tr>
       <tr><td>G · E</td><td>Loslassen · Tor betätigen</td></tr>
     </table>
     <table class="pad">
@@ -144,6 +188,7 @@
   </div>
 </div>
 
+<script src="./vendor/peerjs/peerjs.min.js"></script>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>

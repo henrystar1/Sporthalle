@@ -12,7 +12,7 @@ export class Input {
     this.rotatePressed = 0;                  // -1 / +1 (Schritte)
     this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false;
     this.gymPressed = null;
-    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
     this.locked = false; this.isTouch = false; this.started = false;
     this.keys = new Set();
     this.sens = 0.0022;
@@ -35,6 +35,7 @@ export class Input {
         case 'KeyG': this.dropPressed = true; break;
         case 'KeyE': this.doorPressed = true; this.climbPressed = true; break;
         case 'KeyB': this.buildPressed = true; break;
+        case 'KeyC': this.catchPressed = true; break;
         case 'KeyT': this.rotXPressed += e.shiftKey ? -1 : 1; break;
         case 'KeyV': this.rotZPressed += e.shiftKey ? -1 : 1; break;
         case 'KeyQ': this.fixPressed = true; break;
@@ -88,10 +89,10 @@ export class Input {
       enableTouch(); this.onFirstGesture?.();
       const left = e.clientX < innerWidth * 0.42;
       if (left && !this._joy) {
-        this._joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
+        this._joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, t0: performance.now() };
         stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on'); knob.style.transform = 'translate(-50%,-50%)';
       } else if (!left && !this._look) {
-        this._look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        this._look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() };
       }
       try { this.canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
       e.preventDefault();
@@ -113,8 +114,12 @@ export class Input {
       }
     });
     const end = (e) => {
+      if (this._joy && e.pointerId === this._joy.id && e.type === 'pointerup' && performance.now() - this._joy.t0 < 280 && Math.hypot(e.clientX - this._joy.ox, e.clientY - this._joy.oy) < 14) this.tapN = { x: (e.clientX / innerWidth) * 2 - 1, y: -((e.clientY / innerHeight) * 2 - 1) };
       if (this._joy && e.pointerId === this._joy.id) { this._joy = null; this.move.x = this.move.y = 0; this.sprint = false; stick.classList.remove('on'); }
-      if (this._look && e.pointerId === this._look.id) this._look = null;
+      if (this._look && e.pointerId === this._look.id) {
+        const L = this._look; this._look = null;
+        if (e.type === 'pointerup' && performance.now() - L.t0 < 280 && Math.hypot(e.clientX - L.x0, e.clientY - L.y0) < 14) this.tapN = { x: (e.clientX / innerWidth) * 2 - 1, y: -((e.clientY / innerHeight) * 2 - 1) };
+      }
     };
     this.canvas.addEventListener('pointerup', end); this.canvas.addEventListener('pointercancel', end);
 
@@ -133,6 +138,7 @@ export class Input {
           case 'throw': this.aimHeld = true; break;
           case 'door': this.doorPressed = true; break;
           case 'climb': this.climbPressed = true; break;
+          case 'catch': this.catchPressed = true; break;
           case 'build': this.buildPressed = true; break;
           case 'rotx': this.rotXPressed += 1; break;
           case 'rotz': this.rotZPressed += 1; break;
@@ -171,10 +177,10 @@ export class Input {
   isSprinting() { return this.sprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
 
   endFrame() {
-    this.lookDX = this.lookDY = 0; this.jumpPressed = false;
+    this.lookDX = this.lookDY = 0; this.jumpPressed = false; this.tapN = null;
     this.actionDown = false; this.actionUp = false;
     this.rotatePressed = 0; this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false; this.gymPressed = null;
-    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
   }
 
   /** Kontext-Buttons ein-/ausblenden: set = { grab: true, drop: false, ... } */

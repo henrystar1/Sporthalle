@@ -56,3 +56,14 @@ tests/                Physik- und Browsertests (node tests/cart.test.mjs)
 - **Turnen**: Kamera wechselt in die Seitenansicht und kehrt danach zurück.
 
 Touch: neue Kontext-Buttons (Bauen, Kippen, Rollen, Fixieren, Lockern, Klettern).
+
+## Multiplayer & Minigames
+
+**Start:** Im Startmenü Namen eingeben, dann *Lobby erstellen* (du bekommst einen 5-stelligen Code und einen Link) oder *Beitreten* (Code eingeben bzw. Link `?join=CODE` öffnen). Man kann auch erst allein aufbauen (Einzelspiel) und später mit **L** → *Lobby eröffnen* – die aufgebaute Halle wird an alle Beitretenden übertragen.
+
+**Technik:** Peer-to-Peer über WebRTC (PeerJS). Der Host simuliert die gesamte Physik und alle Interaktionen (Greifen, Werfen, Türen, Bauteile), die Mitspieler laufen lokal und sehen die Welt als 20-Hz-Schnappschuss. Der Vermittlungsserver (PeerJS-Cloud) wird nur für den Verbindungsaufbau gebraucht; es gibt keinen TURN-Server – hinter sehr strengen NATs/Mobilfunknetzen kann die Verbindung scheitern. Für Tests mit eigenem Broker: `?peerhost=localhost&peerport=9000&peersecure=0`.
+
+**Bedienung:** `L` Lobby-/Editor-Menü · `Z` Zonenecke am Fadenkreuz setzen (zwei Ecken = Rechteck) · `C` Ball fangen (Ball muss kurz vor der Brust sein, Fenster 0,5 s). Bälle werden bei Treffern nur gewertet, solange sie geworfen und noch nicht auf dem Boden/der Wand aufgekommen sind.
+
+**Minigame-Baukasten (nur Host):** Teams (Name/Farbe), Zonen (nur Team darf rein · Team darf nicht rein · Team eingesperrt · Gefängnis · Start · Markierung), Regeln *Wenn Ball trifft/gefangen wird → Aktionen* (ausscheiden, befreien (auch „n Teammitglieder“), Punkte, teleportieren, Team wechseln, Spiel beenden) mit Bedingungen an Team und Status von Getroffenem/Fänger und Werfer, Siegbedingung (letztes Team / Punkte, optional Zeitlimit).
+Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, Gefängnisse hinter dem Gegner, Treffer → raus, Gefangener trifft → frei, Fangen → Werfer raus + ein Mitspieler frei), **Hühnerball** (Hühner im Stall, Fänger außen; getroffenes Huhn raus, Fangen befreit eins; Zeitlimit), **Pantherball** (Völkerball + Mattenberg in der Mitte), **Leer**. Bausteine: Mattenberg, Bälle.

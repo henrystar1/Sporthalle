@@ -581,7 +581,7 @@ export class Extras {
     for (const it of this.equip.items) {
       if (it.kind === 'net') this._updateNet(it, dt);
       else if (it.kind === 'netroll') this._updateNetRoll(it);
-      else if (it.kind === 'ball') {
+      else if (it.kind === 'ball' && !this.isClient) {
         const p = it.body.position, py = it._py ?? p.y;
         for (const h of this.hoops) {
           if (py > h.y && p.y <= h.y && it.body.velocity.y < 0 && Math.hypot(p.x - h.x, p.z - h.z) < 0.15 && this.time - (it._sc || -9) > 1.5) {

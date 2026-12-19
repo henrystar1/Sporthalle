@@ -10,6 +10,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const LIGHT_KINDS = new Set(['mat', 'roll', 'runner', 'boxpart', 'goal', 'bigmat', 'smallbox', 'beam', 'parallel', 'netroll']);   // Gier wird beim Halten stabilisiert
 const BUILD_KINDS = new Set([...LIGHT_KINDS, 'post', 'bar']);   // im Baumodus in 90°-Schritten ausrichtbar
+const TWO_CARRY = new Set(['goal', 'beam', 'parallel', 'cart', 'bigmat']);   // lassen sich zu zweit tragen/schieben
+const UPRIGHT = new Set(['beam', 'parallel', 'goal']);   // bleiben beim Tragen waagerecht
 const Y3 = new V3(0, 1, 0);
 const tq = new THREE.Quaternion(), tm = new THREE.Matrix4();
 /** Orientierung auf die nächste der 24 achsenparallelen Lagen runden */
@@ -26,7 +28,7 @@ const qAxis = (axis, ang) => { const q = new CANNON.Quaternion(); q.setFromAxisA
 export class Interaction {
   constructor({ scene, camera, world, equip, hall, player, sound, input, toast, extras }) {
     Object.assign(this, { scene, camera, world, equip, hall, player, sound, input, extras });
-    this.build = false;
+    this.build = false; this.pid = 0; this.viewOnly = false; this.catchUntil = 0; this.onThrow = null; this.onCatch = null;
     this.toast = toast || (() => {});
     this.rc = new THREE.Raycaster(); this.rc.near = 0.05;
     this.held = null; this.hover = null; this.hint = 'dot';
@@ -58,10 +60,22 @@ export class Interaction {
   _pick() {
     this._camera();
     const targets = [];
-    for (const it of this.equip.items) if (!it.held) targets.push(it.mesh);
+    for (const it of this.equip.items) if (!it.held || (TWO_CARRY.has(it.kind) && it.holders && !it.holders.has(this) && it.holders.size < 2)) targets.push(it.mesh);
     for (const d of this.hall.doors) targets.push(d.group);
     this.rc.set(this.camPos, this.camDir); this.rc.far = PLAYER.reach + 0.8;
     const hits = this.rc.intersectObjects(targets, true).filter(h => h.object.isMesh && (h.object.visible));
+    if (!hits.length || (hits[0].distance > 1.2 && hits[0].object.userData.item?.kind !== 'ball')) {
+      // Fang-/Greifhilfe: Ball nahe am Fadenkreuz (≈ 6°) auswählen
+      let best = null, ba = 0.1;
+      for (const it of this.equip.items) {
+        if (it.kind !== 'ball' || it.held) continue;
+        const v = new V3(it.body.position.x, it.body.position.y, it.body.position.z).sub(this.camPos), d = v.length();
+        if (d > PLAYER.reach + 0.3 || d < 0.2) continue;
+        const a = Math.acos(clamp(v.normalize().dot(this.camDir), -1, 1));
+        if (a < ba && (!hits.length || d < hits[0].distance)) { ba = a; best = { it, d }; }
+      }
+      if (best) return { hit: { point: new V3(best.it.body.position.x, best.it.body.position.y, best.it.body.position.z), distance: best.d, object: best.it.mesh }, item: best.it, door: null, dist: best.d };
+    }
     if (!hits.length) return null;
     let hit = hits[0];
     const hh = hits.find(h => h.object.userData.handle && h.distance < hit.distance + 0.5);   // Griff hat Vorrang
@@ -80,16 +94,68 @@ export class Interaction {
   update(dt) {
     const inp = this.input;
     this._camera();
+    if (this.viewOnly) return this._viewUpdate(dt);
     this.context = {}; this.hint = 'dot';
     this.player.speedScale = 1;
     this.hands = {};
     if (inp.buildPressed) { this.build = !this.build; document.body.classList.toggle('build', this.build); this.toast(this.build ? 'Baumodus an – Teile rasten in 90°-Schritten ein' : 'Baumodus aus'); }
 
+    const tapO = inp.tapO || (inp.tapN ? this.ndcOffset(inp.tapN) : null);
+    if (tapO && !this.held) this._tapBall(tapO);
+    if (inp.catchPressed) this.catchUntil = performance.now() + 500;
+    if (!this.held && performance.now() < this.catchUntil) this._tryCatch();
     if (this.player.gym || this.player.busy) { if (this.held) this.release(); }
     else if (this.held) this._updateHeld(dt); else this._updateFree(dt);
     this._updateAnims(dt);
     // Tor
     for (const d of this.hall.doors) this.sound.setMotor(d.index, d.moving, new V3(d.x, 3, -12.4), 0.9 + (d.target > d.t ? 0.1 : 0));
+    return { hint: this.hint, context: this.context, hands: this.hands };
+  }
+
+  /** Fangen: Ball in der Fangzone vor der Brust (Fenster 0,5 s nach Tastendruck) greifen */
+  _tryCatch() {
+    const c = new V3().copy(this.camPos).addScaledVector(this.camDir, 0.85); c.y -= 0.25;
+    let best = null, bd = 1.15;
+    for (const it of this.equip.items) {
+      if (it.kind !== 'ball' || it.held) continue;
+      const d = c.distanceTo(it.body.position); if (d < bd) { bd = d; best = it; }
+    }
+    if (!best) return;
+    this._takeBall(best);
+  }
+  _takeBall(best) {
+    const fresh = best.live && best.thrower !== undefined && best.thrower !== this.pid;
+    this._holdBall(best); this.catchUntil = 0;
+    if (fresh) { this.onCatch?.(best); this.toast('Gefangen!'); }
+    best.live = false; best.thrower = this.pid;
+  }
+  /** Bildschirmpunkt (NDC) -> Versatz zur Blickrichtung (Kamera-rechts/-oben) */
+  ndcOffset(n) { const f = this.camera.fov || 78, a = this.camera.aspect || 1.5, th = Math.tan(f * Math.PI / 360); return [n.x * th * a, n.y * th]; }
+  /** iPad: Antippen eines Balls in Reichweite greift ihn bzw. fängt ihn, wenn er fliegt */
+  _tapBall(o) {
+    const d = new V3().copy(this.camDir).addScaledVector(this.camRight, o[0]).addScaledVector(this.camUp, o[1]).normalize();
+    let best = null, bd = 1e9;
+    for (const it of this.equip.items) {
+      if (it.kind !== 'ball' || it.held) continue;
+      const v = new V3(it.body.position.x, it.body.position.y, it.body.position.z).sub(this.camPos), t = v.dot(d);
+      if (t < 0.15 || t > PLAYER.reach + 0.9) continue;
+      const off = v.clone().addScaledVector(d, -t).length();
+      if (off < 0.22 + 0.1 * t && off < bd) { bd = off; best = it; }
+    }
+    if (best) this._takeBall(best);
+  }
+  /** Client: Interaktion läuft beim Host – hier nur Fadenkreuz-Hinweise */
+  _viewUpdate() {
+    const pick = this._pick(); this.hover = pick; this.context = {}; this.hint = 'dot'; this.hands = this.netHands || {};
+    const inp = this.input;
+    if (inp.buildPressed) { this.build = !this.build; document.body.classList.toggle('build', this.build); this.toast(this.build ? 'Baumodus an – Teile rasten in 90°-Schritten ein' : 'Baumodus aus'); }
+    if (this.netHeld) { this.hint = 'rotate'; this.context = { grab: true, rotate: true, drop: true }; if (this.build) { this.context.rotx = true; this.context.rotz = true; } this.aiming = !!this.netCharge; this.held = { charge: this.netCharge || 0 }; }
+    else {
+      this.held = null; this.aiming = false;
+      if (pick?.door && pick.dist < 5) { this.hint = 'door'; this.context.door = true; }
+      else if (pick?.item && pick.dist <= PLAYER.reach + 0.3) { const it = pick.item; this.hint = it.kind === 'roll' ? 'unroll' : it.kind === 'runner' ? 'reroll' : 'grab'; this.context.grab = true; if (it.kind === 'roll' || it.kind === 'runner') this.context.unroll = true; if (it.fixable) this.context.fix = true; if (it.loosenable) this.context.loosen = true; }
+      if (this.player.onSoft && !this.player.gym) this.context.gym = true;
+    }
     return { hint: this.hint, context: this.context, hands: this.hands };
   }
 
@@ -111,6 +177,7 @@ export class Interaction {
       else if (inp.actionDown) this.grab(pick);
     }
     if (!this.held && onSoft && !this.player.gym) this.context.gym = true;
+    if (!this.held) for (const it of this.equip.items) if (it.kind === 'ball' && !it.held && it.body.position.distanceTo(this.camPos) < 5) { this.context.catch = true; break; }
     if (!this.held && this.player.grounded && this.extras) {
       const px = this.player.body.position.x, pz = this.player.body.position.z;
       for (const L of this.extras.ladders()) { const rel = { x: px - L.c.x, y: pz - L.c.y }; if (Math.abs(rel.x * L.n.x + rel.y * L.n.y) < 1.1 && Math.abs(rel.x * L.w.x + rel.y * L.w.y) < L.halfW + 0.4 && this.player.feetY < 1.8) { this.context.climb = true; break; } }
@@ -168,11 +235,13 @@ export class Interaction {
     if (this.build && BUILD_KINDS.has(it.kind) && !it.casters) this.held.qt = snapQuat(b.quaternion);
     else if (it.kind === 'post') this.held.qt = new CANNON.Quaternion(0, 0, 0, 1);
     else if (it.carry) this.held.qt = qAxis(Y3, this.player.yaw);
+    else if (UPRIGHT.has(it.kind)) this.held.qt = qAxis(Y3, this.held.yaw);
     else if (it.kind === 'bar' || it.kind === 'netroll') { const ax = b.quaternion.vmult(new CANNON.Vec3(it.kind === 'bar' ? 1 : 0, 0, it.kind === 'bar' ? 0 : 0)); this.held.qt = it.kind === 'bar' ? qAxis(Y3, Math.atan2(-ax.z, ax.x)) : null; }
     // zweite Hand: zur Objektmitte hin versetzt
     const side = anchor.x > 0 ? -1 : 1; this.held.anchor2.x += side * (it.kind === 'cart' ? 0.32 : 0.35);
     if (it.kind === 'cart' || it.kind === 'goal') b.angularDamping = Math.max(b.angularDamping, 0.7); else b.angularDamping = 0.85;
-    it.held = true; this.sound.grab(pick.hit.point);
+    if (it.kind === 'goal') { b._mask0 ??= b.collisionFilterMask; b.collisionFilterMask = b._mask0 & ~P.GROUP.PLAYER; }   // Tor kollidiert beim Tragen nicht mit dem Träger
+    this.player.carried?.add(b); (it.holders ||= new Set()).add(this); it.held = true; this.sound.grab(pick.hit.point);
   }
 
   _holdBall(it) {
@@ -187,12 +256,13 @@ export class Interaction {
   release(vel = null) {
     const h = this.held; if (!h) return;
     const it = h.item, b = it.body;
-    it.held = false;
+    this.player.carried?.delete(b); it.holders?.delete(this); it.held = (it.holders?.size || 0) > 0;
+    if (!it.held && b._mask0 !== undefined) b.collisionFilterMask = b._mask0;
     if (h.mode === 'ball') {
       b.type = CANNON.Body.DYNAMIC; b.mass = BALLS[it.ballType].m; b.updateMassProperties(); b.collisionResponse = true;
       if (vel) { b.velocity.copy(vel.v); b.angularVelocity.copy(vel.w); }
     } else if (h.mode === 'swing') { if (it.target < 0.16) it.target = 0; }
-    else b.angularDamping = h.origAngDamp;
+    else if (!it.held) b.angularDamping = h.origAngDamp;
     this.held = null; this.input.resetTouchGrab?.();
     if (h.mode === 'drag') this._afterRelease(it, h);
     this.trail.visible = this.ring.visible = this.ring2.visible = false;
@@ -218,7 +288,7 @@ export class Interaction {
     const hr = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, h.carry ? 0.3 : 0.17), hl = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, h.carry ? -0.3 : -0.17);
     this.hands = { right: { pos: hr, weight: 1, grip: 0 }, left: { pos: hl, weight: 1, grip: 0 } };
     // Gewicht bremst den Spieler
-    this.player.speedScale = clamp(1 - (b.mass + this._stackMass(it)) / 520, 0.5, 1);
+    this.player.speedScale = clamp(1 - (b.mass + this._stackMass(it)) / (360 * Math.max(1, it.holders?.size || 1)), 0.5, 1);
     this.sound.setDrag(0, null);
 
     const released = inp.actionUp || (!inp.actionHeld && !inp.isTouch) || inp.dropPressed;
@@ -237,17 +307,24 @@ export class Interaction {
   _applyHold() {
     const h = this.held; if (!h || h.mode !== 'drag') return;
     const it = h.item, b = it.body; b.wakeUp?.();
+    const lift = TWO_CARRY.has(it.kind) && it.kind !== 'cart' && (it.holders?.size || 0) >= 2;   // zu zweit wird angehoben
     const aw = b.pointToWorldFrame(h.anchor, this._tmp);
     const t = new V3().copy(this.camPos).addScaledVector(this.camDir, h.dist);
     if (h.carry) { const fl = Math.hypot(this.camDir.x, this.camDir.z) || 1; t.set(this.camPos.x + this.camDir.x / fl * h.dist, this.camPos.y - 0.62, this.camPos.z + this.camDir.z / fl * h.dist); }
     else if (it.kind === 'post') t.y = 1.3;
-    else if (h.horizontal) t.y = h.holdY; else t.y = clamp(t.y, 0.1, 1.5);
+    else if (lift) t.y = h.holdY + 0.35;
+    else if (h.horizontal) t.y = h.holdY; else t.y = clamp(t.y, 0.1, it.kind === 'bar' || it.kind === 'netroll' ? 2.6 : 1.5);
     const err = new CANNON.Vec3(t.x - aw.x, t.y - aw.y, t.z - aw.z);
-    const m = b.mass, Kp = clamp(m, 10, 40) * 60, Kd = 1.8 * Math.sqrt(Kp * m);
+    const m = b.mass, Kp = clamp(m, 10, 40) * 60, Kd = Math.min(1.8 * Math.sqrt(Kp * m), 240);
     const v = b.getVelocityAtWorldPoint(aw, new CANNON.Vec3());
+    const cv = this.player.body.velocity; if (cv) { v.x -= cv.x; v.z -= cv.z; }   // Dämpfung relativ zum Träger (sonst bremst sie schweres Tragegut)
     const F = new CANNON.Vec3(err.x * Kp - v.x * Kd, err.y * Kp - v.y * Kd, err.z * Kp - v.z * Kd);
-    if (h.horizontal) F.y = 0;
-    const maxF = it.kind === 'cart' ? 900 : 650, fl = F.length(); if (fl > maxF) F.scale(maxF / fl, F);
+    const maxF = it.kind === 'cart' ? 1100 : 750;
+    if (h.horizontal && !lift) {
+      // Schleifen: Gewicht wird zum Teil mitgetragen, damit die Reibung das Tragegut nicht festhält (Wagen rollen ohnehin)
+      const fh = Math.hypot(F.x, F.z); if (fh > maxF) { F.x *= maxF / fh; F.z *= maxF / fh; }
+      F.y = it.casters ? 0 : m * 9.82 * 0.88 / Math.max(1, it.holders?.size || 1);
+    } else { const fl = F.length(); if (fl > maxF) F.scale(maxF / fl, F); }
     b.applyForce(F, aw.vsub(b.position, new CANNON.Vec3()));
     // Gier stabilisieren (Platzieren von Matten, Kästen, Läufern, Toren)
     if (h.qt) this._orientTorque(b, h.qt);
@@ -390,6 +467,7 @@ export class Interaction {
     const w = axis.multiplyScalar(speed * 1.6).add(new V3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6));
     it.body.position.set(origin.x, origin.y, origin.z);
     this.release({ v: new CANNON.Vec3(vel.x, vel.y, vel.z), w: new CANNON.Vec3(w.x, w.y, w.z) });
+    it.thrower = this.pid; it.live = true; this.onThrow?.(it);
     this.sound.throwBall(origin);
   }
 

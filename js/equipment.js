@@ -29,6 +29,7 @@ export class Equipment {
     this.items.push(item);
     let last = 0;
     body.addEventListener('collide', (e) => {
+      if (kind === 'ball') this.onBallContact?.(item, e.body, e.contact);
       if (!this.onImpact) return;
       const now = performance.now(); if (now - last < 90) return;
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
