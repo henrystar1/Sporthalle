@@ -13,6 +13,7 @@ import { Sound } from './audio.js';
 import { Net } from './net.js';
 import { Game } from './minigame.js';
 import { LobbyUI } from './lobby-ui.js';
+import { Editor } from './editor.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -63,6 +64,15 @@ const inter = new Interaction({ scene, camera, world, equip, hall, player, sound
 const net = new Net({ scene, world, equip, extras, hall, player, inter, input, camera, toast, sound });
 const game = new Game({ net, equip, extras, scene, player, camera, toast });
 let ui = null;
+const editor = new Editor({ scene, camera, player, world, equip, extras, net, game, input, inter, toast });
+let bstage = 0; // 0 normal, 1 Editor (fliegen), 2 Baumodus (laufen, 90°-Raster)
+const badge = $('buildbadge');
+function setStage(s) {
+  bstage = s; if (s === 1) editor.enter(); else editor.exit();
+  inter.build = s === 2; document.body.classList.toggle('build', s === 2);
+  badge.textContent = s === 1 ? 'Editor · WASD fliegen · Leertaste hoch · Shift runter · Klick setzen · X löschen · B weiter' : 'Baumodus · R/T/V drehen 90° · B beenden';
+  toast(s === 0 ? 'Baumodus aus' : s === 1 ? 'Bau-Editor' : 'Baumodus: Teile greifen & einrasten');
+}
 
 // Rollverhalten der Wagen (Lenkrollen) in jedem Physik-Substep
 world.addEventListener('preStep', () => { if (net.isClient) return; for (const it of equip.items) if (it.kind === 'cart' || it.casters) { if (!it.fixed) P.applyCasters(it.body, it.effMass ? it.effMass() : null, !it.held); } });
@@ -98,10 +108,35 @@ const _fwd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _p = new THR
 let frames = 0, acc = 0;
 const stats = { fps: 0 };
 
+// Bälle, die im laufenden Spiel aus dem Spielfeld (bzw. Feldzonen) rollen, kommen zurück
+function ballReturn(dt) {
+  const s = game.state; if (s.phase !== 'play') return;
+  const fz = s.zones.filter(z => z.type === 'team' || z.type === 'pen' || z.type === 'jail' || z.type === 'free');
+  const rects = fz.length ? fz.map(z => [z.x0, z.x1, z.z0, z.z1]) : [[-HALL.L / 2, HALL.L / 2, -HALL.W / 2, HALL.W / 2]];
+  const M = 0.35;
+  for (const it of equip.items) {
+    if (it.kind !== 'ball' || it.held || it.live) continue;
+    const b = it.body, px = b.position.x, pz = b.position.z; if (b.position.y > 0.9) continue;
+    let best = null, bd = 1e9, inside = false;
+    for (const r of rects) {
+      const cx = Math.min(Math.max(px, r[0] + M), r[1] - M), cz = Math.min(Math.max(pz, r[2] + M), r[3] - M);
+      const d = Math.hypot(cx - px, cz - pz); if (d < 0.05) { inside = true; break; } if (d < bd) { bd = d; best = [cx, cz]; }
+    }
+    if (inside || !best) continue;
+    const k = Math.min(1, bd / 0.8) * 2.6 + 0.6, dx = (best[0] - px) / bd, dz = (best[1] - pz) / bd;
+    b.wakeUp?.(); b.velocity.x += (dx * k - b.velocity.x) * Math.min(1, dt * 3); b.velocity.z += (dz * k - b.velocity.z) * Math.min(1, dt * 3);
+  }
+}
+
 function frame() {
   const _now = performance.now(); const dt = Math.min((_now - _last) / 1000, 0.05); _last = _now;
   const active = input.started && !ui?.open && (input.locked || input.isTouch || params.has('free'));
-  if (active || params.has('free')) {
+  if (active && input.buildPressed) { input.buildPressed = false; setStage((bstage + 1) % 3); }
+  if (editor.active && !(active || params.has('free'))) { editor.exit(); bstage = 0; document.body.classList.remove('build'); }
+  if (editor.active) {
+    world.step(P.FIXED_DT, dt, 4); editor.update(dt);
+    crosshair.dataset.hint = ''; input.setContext({});
+  } else if (active || params.has('free')) {
     player.pre(dt, input);
     world.step(P.FIXED_DT, dt, 4);
     player.post(dt, input, net.isClient ? (inter.netHands || {}) : inter.hands);
@@ -115,6 +150,7 @@ function frame() {
     world.step(P.FIXED_DT, dt, 4);
     player.post(dt, input, {});
   }
+  if (!net.isClient) ballReturn(dt);
   net.update(dt); if (!net.online) game.update(dt); ui?.tick(dt);
   extras.update(dt); equip.update(); hall.update(dt);
 

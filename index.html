@@ -62,6 +62,17 @@
   .tbtn[data-act="loosen"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   .tbtn[data-act="catch"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 120px)); }
   .tbtn[data-act="climb"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  #editor { position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; display: none; padding: 8px max(10px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(10,14,20,.75)); font: 600 13px system-ui, sans-serif; color: #fff; pointer-events: none; }
+  #editor.on { display: block; }
+  #editor .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; pointer-events: auto; }
+  #editor .chip, #editor .acts button { border: 1px solid rgba(255,255,255,.35); background: rgba(30,38,50,.8); color: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; white-space: nowrap; touch-action: manipulation; }
+  #editor .chip.on { background: #e8b030; color: #1a1405; border-color: #e8b030; }
+  #editor .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; pointer-events: auto; }
+  #editor .acts .lbl { min-width: 110px; text-align: center; }
+  #editor .acts .pri { background: #2e9e5b; } #editor .acts .warn { background: #b4412f; }
+  body.editor .tbtn, body.editor #crosshair-hint { display: none !important; }
+  body.editor .tbtn[data-act="build"] { display: flex !important; }
+  body.editor #buildbadge { display: block; background: rgba(90,200,140,.92); }
   #buildbadge { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px; background: rgba(255,196,50,.9); color: #1a1405; font: 600 13px system-ui, sans-serif; display: none; z-index: 12; pointer-events: none; }
   body.build #buildbadge { display: block; }
   #quality { margin: 4px 0 6px; font-size: 13.5px; color: #9aa6b6; } #quality button { margin: 0 3px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.3); background: transparent; color: #dfe5ee; cursor: pointer; font-size: 13.5px; } #quality button.on { background: #f2f4f7; color: #11161d; font-weight: 700; }
@@ -131,6 +142,7 @@
 <div id="gamehud"></div>
 <button id="lobbybtn" aria-label="Lobby">☰</button>
 <div id="lobby"></div>
+<div id="editor"></div>
 <div id="buildbadge">Baumodus · R/T/V drehen 90° · B beenden</div>
 <div id="hint-bottom">Esc: Maus lösen</div>
 
@@ -172,7 +184,8 @@
       <tr><td>Rechtsklick halten</td><td>Ball: zielen &amp; Wurfkraft aufladen, loslassen = werfen</td></tr>
       <tr><td>Klick auf Bodenläufer</td><td>Aus- bzw. wieder aufrollen</td></tr>
       <tr><td>1 · 2 · 3 · 4 (F)</td><td>Turnen auf Matte: Rolle · Rad · Handstand · Salto</td></tr>
-      <tr><td>B</td><td>Baumodus: gehaltene Teile rasten in 90°-Schritten ein (R = Gier, T = Kippen, V = Rollen)</td></tr>
+      <tr><td>B</td><td>Bau-Editor (frei fliegen, Teile spawnen) → B → Baumodus (gehaltene Teile rasten in 90°-Schritten ein) → B → aus</td></tr>
+      <tr><td>Im Editor</td><td>WASD fliegen · Leertaste hoch · Shift runter · Strg schneller · 1–9 / Mausrad Teil wählen · Q/E 15° · R 90° drehen · Linksklick setzen · X / Rechtsklick löschen</td></tr>
       <tr><td>Q · X</td><td>Fixieren/Lösen (Kasten, Balken, Barren, Tor) · Kasten lockern/festziehen</td></tr>
       <tr><td>E · Leertaste</td><td>Sprossenwand besteigen · an Reck/Barren springen &amp; hangeln (W/S ziehen, A/D hangeln)</td></tr>
       <tr><td>Pfosten</td><td>in Bodenhülse stellen, Reckstange/Netz dazwischen einhängen</td></tr>

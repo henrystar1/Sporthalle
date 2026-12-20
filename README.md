@@ -67,3 +67,11 @@ Touch: neue Kontext-Buttons (Bauen, Kippen, Rollen, Fixieren, Lockern, Klettern)
 
 **Minigame-Baukasten (nur Host):** Teams (Name/Farbe), Zonen (nur Team darf rein · Team darf nicht rein · Team eingesperrt · Gefängnis · Start · Markierung), Regeln *Wenn Ball trifft/gefangen wird → Aktionen* (ausscheiden, befreien (auch „n Teammitglieder“), Punkte, teleportieren, Team wechseln, Spiel beenden) mit Bedingungen an Team und Status von Getroffenem/Fänger und Werfer, Siegbedingung (letztes Team / Punkte, optional Zeitlimit).
 Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man im Spiel nicht verlassen kann, Gefängnisse hinter dem Gegner, Treffer → raus, Gefangener trifft → frei, Fangen → Werfer raus + ein Mitspieler frei), **Hühnerball** (zwei Hälften, man wirft sich ab; wer getroffen wird, geht auf die Bank im gegnerischen Feld und ist wieder frei, sobald er dort einen direkten Ball fängt), **Pantherball** (Völkerball + Mattenberg in der Mitte), **Leer**. Bausteine: Mattenberg, Bank, Bälle. Neu im Gerätelager: Turnbänke (begehbar, zu zweit tragbar) und mehr große Kästen.
+
+## Bau-Editor, Hitboxen, 12 Spieler (Dezember 2026)
+- **B** schaltet durch: normal → **Bau-Editor** → alter Baumodus (90°-Raster) → aus. Im Editor verschwindet die Person (auch bei den anderen), die Kamera fliegt frei (WASD, Leertaste hoch, Shift runter, Strg schneller). Das gewählte Teil (Kästen, Bank, Matten, Weichboden, Balken, Barren, Tor, Bälle) erscheint als Vorschau am Fadenkreuz, rastet auf 25 cm ein und wird mit Linksklick gesetzt; Q/E drehen 15°, R 90°, X/Rechtsklick löscht gebaute Teile. iPad: Palette unten mit allen Tasten.
+- Im Mehrspieler baut jeder Spieler (alle sehen es); während eines laufenden Spiels nur der Host. Max. 250 gebaute Teile.
+- Mitspieler haben eine feste Hitbox (man läuft nicht mehr durch sie hindurch); Limit jetzt **12 Spieler** (`MAX_PLAYERS` in `js/net.js`).
+- Im laufenden Spiel rollen Bälle, die aus den Spielfeldern hinausrollen, zurück ins Feld.
+- Namen: Eingabefeld auf dem Startbildschirm, wird im Browser (`localStorage`) gespeichert und über den Köpfen angezeigt.
+

@@ -19,6 +19,8 @@ const MAKERS = {
   extras: ['makePost', 'makeBar', 'makeNetRoll', '_finishNet', 'removeNet', 'makeBigBox', '_spawnTrolley', '_spawnPart', 'loosenBigBox', 'tightenBigBox', 'makeSmallBox', 'makeBigMat', 'makeBeam', 'makeParallel', 'makeBench'],
 };
 
+export const MAX_PLAYERS = 12;
+
 /** Mitspieler-Avatar mit Namensschild (Pose wird interpoliert) */
 class RemoteAvatar {
   constructor(scene, name, color) {
@@ -51,7 +53,9 @@ class RemoteAvatar {
     c.ry += wrap(p.ry - c.ry) * k; c.by += wrap(p.by - c.by) * k;
     for (const key of ['rx', 'rz', 'sp', 'air', 'dip', 'pit', 'cr', 'ln']) c[key] += (p[key] - c[key]) * k;
     c.md = p.md; c.spr = p.spr;
+    this.rig.visible = !p.ed; this.ed = !!p.ed;
     this.rig.position.set(c.p[0], c.p[1], c.p[2]); this.rig.rotation.y = c.ry;
+    if (this.hit) { this.hit.position.set(c.p[0], c.p[1] - 0.2, c.p[2]); this.hit.collisionFilterMask = this.ed ? 0 : P.GROUP.PLAYER; }
     this.pivot.rotation.set(c.rx, 0, c.rz); this.avatarYaw.rotation.y = c.by - c.ry;
     this.rig.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.avatar.root.matrixWorld).invert();
@@ -60,7 +64,7 @@ class RemoteAvatar {
     const md = new THREE.Vector3(c.md[0], 0, c.md[1]);
     this.avatar.update(dt, { speed: c.sp, moveDir: md, airborne: c.air, dip: c.dip, hands: { left: hand(hh[0]), right: hand(hh[1]) }, lookPitch: c.pit, pose: { crouch: c.cr, lean: c.ln }, sprint: !!c.spr });
   }
-  dispose() { this.scene.remove(this.rig); }
+  dispose() { this.scene.remove(this.rig); if (this.hit) this.world.removeBody(this.hit); }
 }
 
 class NetInput { // Eingabe eines entfernten Spielers (Host-seitig)
@@ -218,7 +222,7 @@ export class Net {
   _hostMsg(conn, m) {
     if (m.t === 'hello') {
       if (m.v !== NET_VERSION) { conn.send({ t: 'deny', why: 'Versionen passen nicht zusammen' }); return setTimeout(() => conn.close(), 300); }
-      if (this.players.size >= 8) { conn.send({ t: 'deny', why: 'Lobby ist voll (max. 8)' }); return setTimeout(() => conn.close(), 300); }
+      if (this.players.size >= MAX_PLAYERS) { conn.send({ t: 'deny', why: 'Lobby ist voll (max. ' + MAX_PLAYERS + ')' }); return setTimeout(() => conn.close(), 300); }
       let id = 1; while (this.players.has(id)) id++;
       const rec = { id, name: (m.name || 'Gast').slice(0, 16), team: -1, status: 'in', score: 0, conn };
       conn.__pid = id; this._makeRemote(rec); this.players.set(id, rec);
@@ -235,12 +239,14 @@ export class Net {
       for (const k of NUM) rec.remote.input[k] += m.f[k] || 0;
       for (const k of HELD) rec.remote.input[k] = !!m.f[k];
     } else if (m.t === 'team') { this.game?.requestTeam(rec.id, m.team); }
+    else if (m.t === 'spawn') this.onSpawn?.(rec.id, m);
+    else if (m.t === 'del') this.onDelete?.(rec.id, m);
   }
   _playerList() { return [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, status: p.status, score: p.score })); }
   _makeRemote(rec) {
     const proxy = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0 });
     for (const y of [0.35, 0.9, 1.4]) proxy.addShape(new CANNON.Sphere(0.3), new CANNON.Vec3(0, y, 0));
-    proxy.collisionResponse = false; proxy.collisionFilterGroup = 16; proxy.collisionFilterMask = P.GROUP.BALL ?? 4;
+    proxy.collisionResponse = true; proxy.collisionFilterGroup = 16; proxy.collisionFilterMask = P.GROUP.DYN | P.GROUP.PLAYER | P.GROUP.BALL;   // Mitspieler sind fest (Hitbox)
     proxy.userData = { playerId: rec.id }; this.world.addBody(proxy);
     const input = new NetInput(), cam = new THREE.Object3D();
     const dummy = { body: proxy, yaw: 0, pitch: 0, feetY: 0, grounded: true, gym: null, busy: false, onSoft: false, speedScale: 1, extras: this.extras };
@@ -258,8 +264,16 @@ export class Net {
   }
   _ensureAvatar(rec) {
     if (this.avatars.has(rec.id)) return this.avatars.get(rec.id);
-    const a = new RemoteAvatar(this.scene, rec.name, this.game?.teamColor(rec.team)); this.avatars.set(rec.id, a); return a;
+    const a = new RemoteAvatar(this.scene, rec.name, this.game?.teamColor(rec.team)); this.avatars.set(rec.id, a);
+    if (this.isClient) {   // Hitbox auch beim Client: Mitspieler sind fest für den eigenen Körper
+      const hit = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0 });
+      for (const y of [0.35, 0.9, 1.4]) hit.addShape(new CANNON.Sphere(0.3), new CANNON.Vec3(0, y, 0));
+      hit.collisionFilterGroup = 16; hit.collisionFilterMask = P.GROUP.PLAYER; hit.userData = { avatarHit: rec.id }; this.world.addBody(hit); a.hit = hit; a.world = this.world;
+    }
+    return a;
   }
+  requestSpawn(m) { if (this.isClient) this.conn.send({ t: 'spawn', ...m }); else this.onSpawn?.(0, m); }
+  requestDelete(m) { if (this.isClient) this.conn.send({ t: 'del', ...m }); else this.onDelete?.(0, m); }
   _removeAvatar(id) { const a = this.avatars.get(id); if (a) { a.dispose(); this.avatars.delete(id); } }
 
   // ------------------------------------------------------------------ Client: Nachrichten
@@ -328,7 +342,7 @@ export class Net {
   }
   _myPose(withHands) {
     const p = this.player, b = p.body, pose = p.poseOut; if (!pose) return null;
-    return { p: [r3(p.rig.position.x), r3(p.rig.position.y), r3(p.rig.position.z)], ry: r3(p.yaw), by: r3(p.bodyYaw), rx: r3(p.pivot.rotation.x), rz: r3(p.pivot.rotation.z), sp: r3(pose.speed), md: [r3(pose.md.x), r3(pose.md.z)], air: r3(pose.airborne), dip: r3(pose.dip), pit: r3(pose.pitch), cr: r3(pose.crouch), ln: r3(pose.lean), spr: pose.sprint ? 1 : 0, h: withHands ? pose.handsW : null };
+    return { p: [r3(p.rig.position.x), r3(p.rig.position.y), r3(p.rig.position.z)], ry: r3(p.yaw), by: r3(p.bodyYaw), rx: r3(p.pivot.rotation.x), rz: r3(p.pivot.rotation.z), sp: r3(pose.speed), md: [r3(pose.md.x), r3(pose.md.z)], air: r3(pose.airborne), dip: r3(pose.dip), pit: r3(pose.pitch), cr: r3(pose.crouch), ln: r3(pose.lean), spr: pose.sprint ? 1 : 0, ed: p.editor ? 1 : 0, h: withHands ? pose.handsW : null };
   }
   _clientUpdate(dt) {
     // eigene Kamera/Hände vom Host (Interaktion läuft dort)
@@ -358,7 +372,7 @@ export class Net {
     for (const [id, rec] of this.players) {
       const r = rec.remote; if (!r || !r.pose || !r.camv) continue;
       const p = r.pose, c = r.camv;
-            r.proxy.position.set(p.p[0], p.p[1] - 0.2, p.p[2]); r.dummy.yaw = p.ry; r.dummy.pitch = p.pit; r.dummy.feetY = p.p[1] - 1.65;
+            r.proxy.collisionFilterMask = p.ed ? 0 : (P.GROUP.DYN | P.GROUP.PLAYER | P.GROUP.BALL); r.proxy.position.set(p.p[0], p.p[1] - 0.2, p.p[2]); r.dummy.yaw = p.ry; r.dummy.pitch = p.pit; r.dummy.feetY = p.p[1] - 1.65;
       r.cam.position.set(c[0], c[1], c[2]);
       const target = new THREE.Vector3(c[0] + c[3], c[1] + c[4], c[2] + c[5]);
       r.cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(target, r.cam.position, new THREE.Vector3(0, 1, 0)));
