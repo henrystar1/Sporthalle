@@ -41,7 +41,12 @@ export class Avatar {
     const shoe = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.55 });
     const sole = new THREE.MeshStandardMaterial({ color: 0xe8c43a, roughness: 0.9 });
     const accent = new THREE.MeshStandardMaterial({ color: 0x1e5aa8, roughness: 0.6 });
-    this.mats = { skin, shirt };
+    const hair = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.9 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.4 });
+    const iris = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: 0.3 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.5 });
+    const lip = new THREE.MeshStandardMaterial({ color: 0xa8584e, roughness: 0.6 });
+    this.mats = { skin, shirt, hair, shorts };
 
     const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.frustumCulled = false; return m; };
     const limb = (r, mat) => { const g = new THREE.CylinderGeometry(r, r * 0.9, 1, 12); return mk(g, mat); };
@@ -50,19 +55,39 @@ export class Avatar {
     this.L = { thigh: 0.44, shin: 0.44, upper: 0.36, fore: 0.34, hipW: 0.1, shoulderW: 0.2 };
 
     // Rumpf (Ursprung = Boden zwischen den Füßen, +z nach hinten, Blick = -z)
-    this.torso = mk(new RoundedBoxGeometry(0.40, 0.52, 0.22, 3, 0.07), shirt); this.root.add(this.torso);
-    this.pelvis = mk(new RoundedBoxGeometry(0.34, 0.2, 0.21, 2, 0.06), shorts); this.root.add(this.pelvis);
+    // Brustkorb breiter als Taille (V-Form), Schulterpartie leicht gewölbt
+    this.torso = new THREE.Group(); this.root.add(this.torso);
+    const chest = mk(new RoundedBoxGeometry(0.36, 0.30, 0.21, 4, 0.1), shirt); chest.position.set(0, 0.10, 0);
+    const belly = mk(new RoundedBoxGeometry(0.325, 0.27, 0.195, 4, 0.09), shirt); belly.position.set(0, -0.10, 0.005);
+    const traps = mk(new THREE.CylinderGeometry(0.075, 0.12, 0.06, 14), shirt); traps.position.set(0, 0.275, 0.0);
+    this.torso.add(chest, belly, traps);
+    this.pelvis = mk(new RoundedBoxGeometry(0.335, 0.20, 0.20, 3, 0.07), shorts); this.root.add(this.pelvis);
     // Kopf nur für den Schatten (unsichtbar)
     const headMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-    this.head = mk(new THREE.SphereGeometry(0.11, 12, 10), headMat); this.root.add(this.head);
-    this.headVis = mk(new THREE.SphereGeometry(0.105, 18, 14), skin); this.headVis.visible = false; this.root.add(this.headVis);
-    this.neck = mk(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), skin); this.neck.visible = false; this.root.add(this.neck);
+    this.head = mk(new THREE.SphereGeometry(0.1, 12, 10), headMat); this.root.add(this.head);
+    // Sichtbarer Kopf mit Gesicht (Außenansicht): Schädel als Ellipsoid, Kinn, Ohren, Augen, Brauen, Nase, Mund, Haare
+    const H = this.headVis = new THREE.Group(); H.visible = false; this.root.add(H);
+    const ell = (rx, ry, rz, mat, x, y, z, seg = 18) => { const m = mk(new THREE.SphereGeometry(1, seg, Math.round(seg * 0.75)), mat); m.scale.set(rx, ry, rz); m.position.set(x, y, z); H.add(m); return m; };
+    ell(0.078, 0.108, 0.094, skin, 0, 0.005, 0.004, 22);                 // Schädel
+    ell(0.062, 0.05, 0.07, skin, 0, -0.065, -0.016, 16);                 // Kinn/Kiefer
+    for (const sx of [-1, 1]) {
+      ell(0.012, 0.03, 0.022, skin, sx * 0.079, -0.005, 0.01, 10);       // Ohren
+      ell(0.0175, 0.0105, 0.008, white, sx * 0.032, 0.012, -0.083, 10);  // Augäpfel
+      ell(0.0085, 0.0085, 0.006, iris, sx * 0.032, 0.012, -0.0895, 10);  // Iris
+      ell(0.004, 0.004, 0.004, dark, sx * 0.032, 0.012, -0.0935, 6);     // Pupille
+      const br = mk(new RoundedBoxGeometry(0.036, 0.007, 0.01, 2, 0.003), hair); br.position.set(sx * 0.033, 0.036, -0.085); br.rotation.z = sx * -0.12; H.add(br);
+    }
+    ell(0.011, 0.024, 0.018, skin, 0, -0.012, -0.092, 10);               // Nasenrücken
+    ell(0.014, 0.01, 0.012, skin, 0, -0.03, -0.092, 10);                 // Nasenspitze
+    ell(0.026, 0.006, 0.008, lip, 0, -0.058, -0.083, 10);                // Mund
+    const cap = mk(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, 1.75), hair); cap.scale.set(0.083, 0.113, 0.101); cap.position.set(0, 0.012, 0.012); cap.rotation.x = -0.18; H.add(cap);   // Haare
+    this.neck = mk(new THREE.CylinderGeometry(0.052, 0.06, 0.12, 12), skin); this.neck.visible = false; this.root.add(this.neck);
 
     // Arme
     this.arms = [-1, 1].map((s) => ({
       side: s,
-      upper: limb(0.045, shirt), fore: limb(0.037, skin),
-      hand: mk(new RoundedBoxGeometry(0.085, 0.1, 0.045, 2, 0.02), skin),
+      upper: limb(0.048, shirt), fore: limb(0.038, skin),
+      hand: (() => { const g = new THREE.Group(); const palm = mk(new RoundedBoxGeometry(0.088, 0.08, 0.032, 3, 0.014), skin); palm.position.y = 0.0; const fing = mk(new RoundedBoxGeometry(0.084, 0.055, 0.026, 3, 0.012), skin); fing.position.set(0, 0.062, -0.004); fing.rotation.x = -0.18; const th = mk(new RoundedBoxGeometry(0.026, 0.06, 0.026, 3, 0.011), skin); th.position.set(s * -0.05, 0.008, -0.01); th.rotation.z = s * 0.55; g.add(palm, fing, th); return g; })(),
       shoulder: mk(new THREE.SphereGeometry(0.058, 12, 10), shirt),
       elbow: V(), hand_t: V(), target: V(), blend: 0,
     }));
@@ -70,7 +95,7 @@ export class Avatar {
 
     // Beine
     this.legs = [-1, 1].map((s) => {
-      const thigh = limb(0.075, shorts), shin = limb(0.05, skin), sockM = limb(0.052, sock);
+      const thigh = limb(0.085, shorts), shin = limb(0.052, skin), sockM = limb(0.055, sock);
       const foot = new THREE.Group();
       const upperShoe = mk(new RoundedBoxGeometry(0.105, 0.075, 0.28, 3, 0.03), shoe); upperShoe.position.set(0, 0.06, -0.04);
       const soleM = mk(new RoundedBoxGeometry(0.11, 0.03, 0.30, 2, 0.012), sole); soleM.position.set(0, 0.015, -0.04);
@@ -105,11 +130,11 @@ export class Avatar {
     // ---- Oberkörper
     const chest = V(0, hipY + 0.40 + bob, -0.12 * 0 + 0.0);
     this.pelvis.position.set(0, hipY - 0.02 + bob, 0.03);
-    this.torso.position.set(0, hipY + 0.28 + bob, 0.02 - lean * 0.2);
+    this.torso.position.set(0, hipY + 0.31 + bob, 0.02 - lean * 0.2);
     this.torso.rotation.x = -lean * 1.0;
-    this.neck.position.set(0, hipY + 0.58 + bob, 0.0 - lean * 0.45);
+    this.neck.position.set(0, hipY + 0.585 + bob, 0.0 - lean * 0.45);
     this.head.position.set(0, hipY + 0.72 + bob, -0.02 - lean * 0.5);
-    this.headVis.position.copy(this.head.position);
+    this.headVis.position.copy(this.head.position); this.headVis.rotation.x = -lookPitch * 0.5; this.headVis.position.y += 0.005;
 
     // ---- Beine
     const stride = Math.min(0.5, 0.1 + sp * 0.075);
@@ -141,7 +166,7 @@ export class Avatar {
       const shoulder = V(a.side * 0.215, shY - lean * 0.1, 0.0 - lean * 0.2);
       // Ruhehaltung: leicht angewinkelt nach vorn, Schwingen beim Laufen
       const swing = Math.sin(this.phase + (a.side < 0 ? Math.PI : 0) + Math.PI) * Math.min(0.5, 0.05 + sp * 0.07);
-      const idle = V(a.side * 0.27, shY - 0.46 + Math.max(0, -lookPitch) * 0.12, -0.12 + moveDir.z * swing - (sp > 4 ? 0.12 : 0));
+      const idle = V(a.side * 0.245, shY - 0.46 + Math.max(0, -lookPitch) * 0.12, -0.12 + moveDir.z * swing - (sp > 4 ? 0.12 : 0));
       if (sp > 4) idle.y += 0.12;      // beim Rennen Arme anwinkeln
       let target = idle;
       const h = hands[key];
@@ -153,7 +178,7 @@ export class Avatar {
       solveTwoBone(shoulder, target, L.upper, L.fore, pole, a.elbow);
       orientBetween(a.upper, shoulder, a.elbow);
       orientBetween(a.fore, a.elbow, target);
-      a.shoulder.position.copy(shoulder);
+      a.shoulder.position.copy(shoulder); a.shoulder.scale.setScalar(1.0);
       a.hand.position.copy(target);
       // Handausrichtung: Handfläche zeigt zum Griffpunkt entlang des Unterarms
       const fdir = target.clone().sub(a.elbow).normalize();
