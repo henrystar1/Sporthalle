@@ -102,8 +102,9 @@ export class Interaction {
 
     const tapO = inp.tapO || (inp.tapN ? this.ndcOffset(inp.tapN) : null);
     if (tapO && !this.held) this._tapBall(tapO);
-    if (inp.catchPressed) this.catchUntil = performance.now() + 500;
-    if (!this.held && performance.now() < this.catchUntil) this._tryCatch();
+    if (inp.catchPressed || (inp.actionDown && !this.held && this._flyingBallNear())) this.catchUntil = 0.5;
+    if (this.catchUntil > 0) this.catchUntil -= dt;
+    if (!this.held && this.catchUntil > 0) this._tryCatch();
     if (this.player.gym || this.player.busy) { if (this.held) this.release(); }
     else if (this.held) this._updateHeld(dt); else this._updateFree(dt);
     this._updateAnims(dt);
@@ -128,6 +129,17 @@ export class Interaction {
     this._holdBall(best); this.catchUntil = 0;
     if (fresh) { this.onCatch?.(best); this.toast('Gefangen!'); }
     best.live = false; best.thrower = this.pid;
+  }
+  /** Fliegt ein Ball auf uns zu? Dann fängt der normale Klick (statt zu greifen) */
+  _flyingBallNear() {
+    for (const it of this.equip.items) {
+      if (it.kind !== 'ball' || it.held) continue;
+      const p = it.body.position, v = it.body.velocity;
+      if (Math.hypot(v.x, v.y, v.z) < 1.2) continue;
+      const d = new V3(p.x, p.y, p.z).sub(this.camPos), l = d.length();
+      if (l < 3.6 && d.dot(this.camDir) > 0) return true;
+    }
+    return false;
   }
   /** Bildschirmpunkt (NDC) -> Versatz zur Blickrichtung (Kamera-rechts/-oben) */
   ndcOffset(n) { const f = this.camera.fov || 78, a = this.camera.aspect || 1.5, th = Math.tan(f * Math.PI / 360); return [n.x * th * a, n.y * th]; }
