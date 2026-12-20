@@ -99,6 +99,7 @@ export class Net {
   get isHost() { return this.mode === 'host'; }
   get isClient() { return this.mode === 'client'; }
   get online() { return this.mode !== 'solo'; }
+  get hasBots() { return !!this.bots?.count; }
 
   // ------------------------------------------------------------------ Instrumentierung (Erzeuger werden mitgeschrieben)
   _ser(v) {
@@ -255,7 +256,7 @@ export class Net {
     rec.remote = { proxy, input, cam, dummy, inter, pose: null, f: {}, last: performance.now() };
     this._ensureAvatar(rec);
   }
-  _hookInteraction(inter) { inter.onThrow = (ball) => { ball.thrower = inter.pid; ball.live = true; }; inter.onCatch = (ball) => this.game?.onCatch(ball, inter.pid); }
+  _hookInteraction(inter) { inter.onThrow = (ball) => { ball.thrower = inter.pid; ball.live = true; inter.throwAt = performance.now(); }; inter.onCatch = (ball) => this.game?.onCatch(ball, inter.pid); }
   _dropPeer(conn) {
     const id = conn.__pid; const rec = this.players.get(id); if (!rec) return;
     if (rec.remote) { rec.remote.inter.release?.(); this.world.removeBody(rec.remote.proxy); }
@@ -308,6 +309,7 @@ export class Net {
   _clientEvent(m) {
     if (m.k === 'toast') this.toast(m.m);
     else if (m.k === 'tp') { const b = this.player.body; b.position.x = m.x; b.position.z = m.z; if (m.lift) this.player.feetY += m.lift; b.velocity.set(0, 0, 0); if (m.yaw !== undefined) this.player.yaw = m.yaw; this.player.vel.set(0, 0); }
+    else if (m.k === 'hoop') this.extras.hoopHit(m.i);
     else if (m.k === 'snd') this.sound.impact?.({ kind: m.kind }, m.v, { userData: { sfx: m.sfx } }, m.pos);
   }
   _applySnap(m) {
@@ -336,8 +338,8 @@ export class Net {
     this.pending.actionHeld = input.actionHeld; this.pending.aimHeld = input.aimHeld;
   }
   update(dt) {
-    if (!this.online) return;
-    if (this.isHost) this._hostUpdate(dt); else this._clientUpdate(dt);
+    if (!this.online && !this.hasBots) return;
+    if (this.isClient) this._clientUpdate(dt); else this._hostUpdate(dt);
     for (const [id, a] of this.avatars) a.update(dt);
   }
   _myPose(withHands) {
@@ -372,7 +374,7 @@ export class Net {
     for (const [id, rec] of this.players) {
       const r = rec.remote; if (!r || !r.pose || !r.camv) continue;
       const p = r.pose, c = r.camv;
-            r.proxy.collisionFilterMask = p.ed ? 0 : (P.GROUP.DYN | P.GROUP.PLAYER | P.GROUP.BALL); r.proxy.position.set(p.p[0], p.p[1] - 0.2, p.p[2]); r.dummy.yaw = p.ry; r.dummy.pitch = p.pit; r.dummy.feetY = p.p[1] - 1.65;
+            const noBall = (r.inter.held && r.inter.held.mode === 'ball') || performance.now() - (r.inter.throwAt || 0) < 400; r.proxy.collisionFilterMask = p.ed ? 0 : (P.GROUP.DYN | P.GROUP.PLAYER | (noBall ? 0 : P.GROUP.BALL)); r.proxy.position.set(p.p[0], p.p[1] - 0.2, p.p[2]); r.dummy.yaw = p.ry; r.dummy.pitch = p.pit; r.dummy.feetY = p.p[1] - 1.65;
       r.cam.position.set(c[0], c[1], c[2]);
       const target = new THREE.Vector3(c[0] + c[3], c[1] + c[4], c[2] + c[5]);
       r.cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(target, r.cam.position, new THREE.Vector3(0, 1, 0)));
@@ -419,7 +421,7 @@ export class Net {
   /** Host: Spielzustand an alle senden */
   pushGame(state) { this._bc({ t: 'game', g: state }); }
   pushPlayers() { this._bc({ t: 'players', list: this._playerList() }); this.onPlayers?.(); }
-  sendEvent(id, ev) { if (id === 0) this._clientEventLocal(ev); else this._sendTo(id, { t: 'ev', ...ev }); }
+  sendEvent(id, ev) { const rr = this.players.get(id); if (rr?.bot) return this.bots?.onEvent(rr, ev); if (id === 0) this._clientEventLocal(ev); else this._sendTo(id, { t: 'ev', ...ev }); }
   _clientEventLocal(ev) { this._clientEvent({ t: 'ev', ...ev }); }
   /** Client: Team wünschen */
   requestTeam(team) { if (this.isClient) this.conn?.send({ t: 'team', team }); else this.game?.requestTeam(0, team); }

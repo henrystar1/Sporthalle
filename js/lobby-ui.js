@@ -20,8 +20,8 @@ const TEAMV = (g) => [['any', 'egal'], [0, g.state.teams[0].name], [1, g.state.t
 const STAT = [['any', 'egal'], ['in', 'im Spiel'], ['out', 'raus']];
 
 export class LobbyUI {
-  constructor({ game, net, input, canvas, startGame }) {
-    Object.assign(this, { game, net, input, canvas, startGame });
+  constructor({ game, net, input, canvas, startGame, editor, bots }) {
+    Object.assign(this, { game, net, input, canvas, startGame, editor, bots }); this.botLevel = 2;
     this.open = false; this.dirty = false;
     this.panel = $('lobby'); this.hud = $('gamehud'); this.btn = $('lobbybtn');
     this.btn.addEventListener('click', () => this.toggle());
@@ -92,6 +92,22 @@ export class LobbyUI {
     if (auth && net.list().length > 1) plist.append(h('button', { class: 'ghost', disabled: play, onclick: () => g.autoTeams(true) }, 'Teams zufällig mischen'));
     kids.push(plist);
 
+    // --- Bots & Aufbau (nur Host / Einzelspieler)
+    if (auth) {
+      const LV = ['1 Anfänger', '2 Leicht', '3 Mittel', '4 Schwer', '5 Profi'];
+      kids.push(h('details', { open: true }, h('summary', {}, `Bot-Gegner (${this.bots.count})`),
+        h('div', { class: 'pr' }, 'Level', h('select', { onchange: (e) => { this.botLevel = +e.target.value; } }, LV.map((t, i) => h('option', { value: i + 1, selected: this.botLevel === i + 1 }, t))),
+          h('button', { class: 'pri', onclick: () => { this.bots.add(this.botLevel); this.render(true); } }, '+ Bot')),
+        ...this.bots.list.map(b => h('div', { class: 'pr' }, h('span', { class: 'nm' }, b.rec.name), h('button', { class: 'x', onclick: () => { this.bots.remove(b.rec.id); this.render(true); } }, '🗑'))),
+        h('p', { class: 'dim' }, 'Bots werfen, weichen aus und fangen – je höher das Level, desto besser. Teams stellst du oben bei den Spielern ein.'),
+        this.bots.count ? h('button', { class: 'ghost', onclick: () => { this.bots.removeAll(); this.render(true); } }, 'Alle Bots entfernen') : null));
+      const ed = this.editor, lay = ed.layouts(), nm = h('input', { type: 'text', maxlength: 30, placeholder: 'Name des Aufbaus' });
+      kids.push(h('details', {}, h('summary', {}, 'Aufbau speichern / laden'),
+        h('div', { class: 'pr' }, nm, h('button', { class: 'pri', onclick: () => { if (ed.saveLayout(nm.value)) this.render(true); } }, 'Speichern')),
+        ...Object.keys(lay).map(k => h('div', { class: 'pr' }, h('span', { class: 'nm' }, k), h('button', { disabled: play, onclick: () => ed.loadLayout(k) }, 'Laden'), h('button', { class: 'x', onclick: () => { ed.deleteLayout(k); this.render(true); } }, '🗑'))),
+        h('p', { class: 'dim' }, 'Speichert gebaute Teile und die Position von Kästen, Matten, Bällen usw. im Browser. Zonen/Regeln gehören zur Vorlage.')));
+    }
+
     // --- Start/Ende
     const ctl = h('section', { class: 'ctl' });
     if (auth) {
@@ -130,8 +146,8 @@ export class LobbyUI {
       const rbox = h('details', { open: s.rules.length > 0 }, h('summary', {}, `Regeln (${s.rules.length})`));
       s.rules.forEach((r, i) => {
         const card = h('div', { class: 'rule' });
-        card.append(h('div', { class: 'pr' }, h('b', {}, 'Wenn'), sel(r, 'on', [['hit', 'Ball trifft'], ['catch', 'Ball wird gefangen']], ch), h('button', { class: 'x', onclick: () => g.removeRule(i) }, '🗑')));
-        card.append(h('div', { class: 'pr' }, r.on === 'hit' ? 'Getroffener' : 'Fänger', 'Team', sel(r, 'victim', TEAMV(g), ch), sel(r, 'victimStatus', STAT, ch)));
+        card.append(h('div', { class: 'pr' }, h('b', {}, 'Wenn'), sel(r, 'on', [['hit', 'Ball trifft'], ['catch', 'Ball wird gefangen'], ['basket', 'Ball im Korb']], ch), h('button', { class: 'x', onclick: () => g.removeRule(i) }, '🗑')));
+        card.append(h('div', { class: 'pr' }, r.on === 'hit' ? 'Getroffener' : r.on === 'basket' ? 'Schütze' : 'Fänger', 'Team', sel(r, 'victim', TEAMV(g), ch), sel(r, 'victimStatus', STAT, ch)));
         card.append(h('div', { class: 'pr' }, 'Werfer', sel(r, 'thrower', [['any', 'egal'], ['other', 'anderes Team'], ['same', 'gleiches Team']], ch), sel(r, 'throwerStatus', STAT, ch)));
         card.append(h('div', { class: 'pr' }, h('b', {}, 'Dann')));
         r.actions.forEach((a, k) => {
@@ -177,5 +193,5 @@ function ruleText(s) {
   const AN = { out: 'scheidet aus', free: 'wird befreit', teleport: 'wird teleportiert', team: 'wechselt das Team', end: 'Spiel endet' };
   const WN = { victim: ' (Getroffener/Fänger)', thrower: ' (Werfer)', teamVictim: ' (Team des Getroffenen/Fängers)', teamThrower: ' (Team des Werfers)' };
   const acts = (r) => r.actions.map(a => (a.a === 'score' ? `+${a.n ?? 1} Punkt` : AN[a.a]) + (WN[a.who] || '')).join(', ');
-  return s.rules.length ? s.rules.map(r => `${r.on === 'hit' ? 'Treffer' : 'Fang'}: ${T(r.victim)}, Werfer ${r.thrower === 'any' ? 'egal' : r.thrower === 'other' ? 'anderes Team' : 'gleiches Team'} → ${acts(r)}`).join('  ·  ') : 'Keine Regeln.';
+  return s.rules.length ? s.rules.map(r => `${r.on === 'hit' ? 'Treffer' : r.on === 'basket' ? 'Korb' : 'Fang'}: ${T(r.victim)}, Werfer ${r.thrower === 'any' ? 'egal' : r.thrower === 'other' ? 'anderes Team' : 'gleiches Team'} → ${acts(r)}`).join('  ·  ') : 'Keine Regeln.';
 }

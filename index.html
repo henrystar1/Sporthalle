@@ -8,7 +8,9 @@
 <title>Sporthalle Sandbox</title>
 <style>
   :root { color-scheme: dark; --ui: rgba(255,255,255,.92); }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  html, body, canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
   html, body { margin: 0; height: 100%; background: #0d1014; overflow: hidden; overscroll-behavior: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 
@@ -64,7 +66,7 @@
   .tbtn[data-act="climb"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   #editor { position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; display: none; padding: 8px max(10px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(10,14,20,.75)); font: 600 13px system-ui, sans-serif; color: #fff; pointer-events: none; }
   #editor.on { display: block; }
-  #editor .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; pointer-events: auto; }
+  #editor .chips { touch-action: pan-x; -webkit-overflow-scrolling: touch; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; pointer-events: auto; }
   #editor .chip, #editor .acts button { border: 1px solid rgba(255,255,255,.35); background: rgba(30,38,50,.8); color: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; white-space: nowrap; touch-action: manipulation; }
   #editor .chip.on { background: #e8b030; color: #1a1405; border-color: #e8b030; }
   #editor .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; pointer-events: auto; }
@@ -91,7 +93,7 @@
   #mp-msg { width: 100%; min-height: 18px; font-size: 13px; color: #ffb4a8; }
   #lobbybtn { position: fixed; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); z-index: 12; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.4); background: rgba(20,26,34,.5); color: #fff; font-size: 18px; display: none; }
   body.started #lobbybtn { display: block; } body:not(.touch) #lobbybtn { opacity: .55; }
-  #lobby { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 40; background: rgba(14,18,25,.94); backdrop-filter: blur(10px); color: #e6ebf2; padding: 12px 14px 30px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; font-size: 13.5px; user-select: text; }
+  #lobby { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 40; background: rgba(14,18,25,.94); backdrop-filter: blur(10px); color: #e6ebf2; padding: 12px 14px 30px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; transform: translateX(105%); transition: transform .18s; font-size: 13.5px; }
   #lobby.on { transform: none; }
   #lobby .ph { display: flex; justify-content: space-between; align-items: center; font-size: 16px; margin-bottom: 8px; }
   #lobby section, #lobby details { border-top: 1px solid rgba(255,255,255,.1); padding: 10px 0; }

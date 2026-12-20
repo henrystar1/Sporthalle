@@ -1,0 +1,150 @@
+// Bot-Gegner (Host-seitig). Ein Bot ist ein ganz normaler "Remote-Spieler" ohne Verbindung:
+// seine Pose/Kamera/Tasten werden hier von einer kleinen KI erzeugt, Greifen/Werfen/Fangen läuft über dieselbe Interaction wie bei Menschen.
+import { HALL } from './config.js';
+import { MAX_PLAYERS } from './net.js';
+
+const aimingNow = (b) => b.charge > 0;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), G = 9.81;
+const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+export const LEVELS = ['Anfänger', 'Leicht', 'Mittel', 'Schwer', 'Profi'];
+
+export class Bots {
+  constructor({ net, equip, game, toast }) {
+    Object.assign(this, { net, equip, game, toast }); this.list = []; this.nextId = 100;
+    net.bots = this;
+  }
+  get count() { return this.list.length; }
+  add(level = 2) {
+    const net = this.net; if (net.isClient) return null;
+    if (net.players.size >= MAX_PLAYERS) { this.toast('Lobby ist voll'); return null; }
+    const id = this.nextId++, n = this.list.length + 1;
+    const rec = { id, name: `Bot ${n} (${LEVELS[level - 1]})`, team: -1, status: 'in', score: 0, bot: true, level };
+    net.players.set(id, rec); net._makeRemote(rec);
+    const b = { rec, level, x: (Math.random() - 0.5) * 30, z: 8.5 + Math.random() * 2, yaw: Math.random() * 6.28, lift: 0, cd: 1 + Math.random(), phase: 'idle', t: 0, react: 0, charge: 0, chargeT: 0, wander: null, dodge: 0, vx: 0, vz: 0, sp: 0 };
+    this.list.push(b);
+    // Team mit weniger Spielern
+    const c = [0, 1].map(t => net.list().filter(p => p.team === t).length);
+    this.game.requestTeam(id, c[0] <= c[1] ? 0 : 1);
+    net._bc({ t: 'players', list: net._playerList() }); net.onPlayers?.();
+    return rec;
+  }
+  remove(id) {
+    const i = this.list.findIndex(b => b.rec.id === id); if (i < 0) return;
+    const rec = this.list[i].rec; this.list.splice(i, 1);
+    rec.remote?.inter.release?.(); if (rec.remote) this.net.world.removeBody(rec.remote.proxy);
+    this.net.players.delete(id); this.net._removeAvatar(id);
+    this.net._bc({ t: 'players', list: this.net._playerList() }); this.net.onPlayers?.();
+  }
+  removeAll() { for (const b of [...this.list]) this.remove(b.rec.id); }
+  /** Spielleitung schickt "tp" (Gefängnis, Befreiung …) */
+  onEvent(rec, ev) { const b = this.list.find(q => q.rec === rec); if (b && ev.k === 'tp') { b.x = ev.x; b.z = ev.z; b.lift = ev.lift || 0; b.phase = 'idle'; } }
+
+  // ------------------------------------------------------------------ KI
+  _rect(b) {
+    const s = this.game.state, p = b.rec, M = 0.5;
+    const zs = s.zones.filter(z => z.team === p.team && (p.status === 'in' ? (z.type === 'pen' || z.type === 'team') : z.type === 'jail'));
+    if (zs.length) { const z = zs[0]; return [z.x0 + M, z.x1 - M, z.z0 + M, z.z1 - M]; }
+    if (p.status === 'out') return [b.x - 0.01, b.x + 0.01, b.z - 0.01, b.z + 0.01];
+    return [-HALL.L / 2 + 1.5, HALL.L / 2 - 1.5, -HALL.W / 2 + 1.2, HALL.W / 2 - 1.2];
+  }
+  _enemies(b) { return this.net.list().filter(p => p.team >= 0 && p.team !== b.rec.team && p.status === 'in').map(p => ({ p, pos: this._posOf(p) })).filter(e => e.pos); }
+  _posOf(p) {
+    if (p.id === this.net.myId) { const q = this.net.player.body.position; return { x: q.x, z: q.z, vx: this.net.player.body.velocity.x, vz: this.net.player.body.velocity.z }; }
+    const r = p.remote; if (r?.proxy) { const q = r.proxy.position; return { x: q.x, z: q.z, vx: r.proxy.velocity.x, vz: r.proxy.velocity.z }; }
+    return null;
+  }
+  update(dt) {
+    if (!this.list.length) return;
+    const play = this.game.state.phase === 'play';
+    for (const b of this.list) this._think(b, dt, play);
+  }
+  _think(b, dt, play) {
+    const rec = b.rec, r = rec.remote, L = b.level, skill = (L - 1) / 4, inter = r.inter, held = inter.held && inter.held.mode === 'ball' ? inter.held.item : null;
+    const rect = this._rect(b), inR = (x, z) => x >= rect[0] && x <= rect[1] && z >= rect[2] && z <= rect[3];
+    let goal = null, speed = 2.3 + 1.9 * skill, look = null, aim = false, tap = false, catchNow = false;
+    b.cd -= dt; b.lockT = (b.lockT || 0) - dt; if (b.lockT <= 0 && b.aimErr !== undefined && b.charge <= 0 && !aimingNow(b)) b.aimErr = undefined; b.react -= dt; b.dodge -= dt;
+    const balls = this.equip.items.filter(i => i.kind === 'ball' && !i.held);
+    if (play) {
+      const foes = this._enemies(b);
+      // Fliegt ein gegnerischer Ball auf mich zu?
+      let threat = null;
+      for (const it of balls) {
+        const v = it.body.velocity, sp = Math.hypot(v.x, v.y, v.z); if (sp < 4 || !it.live || it.thrower === rec.id) continue;
+        const dx = b.x - it.body.position.x, dz = b.z - it.body.position.z, d = Math.hypot(dx, dz); if (d > 9 || d < 0.6) continue;
+        const along = (v.x * dx + v.z * dz) / (d || 1); if (along < 3) continue;
+        const miss = Math.abs(v.x * dz - v.z * dx) / (Math.hypot(v.x, v.z) || 1); if (miss < 0.9) { if (!threat || d < threat.d) threat = { it, d, miss, v }; }
+      }
+      if (threat && rec.status === 'in') {
+        if (b.react < 0 && b.dodge <= 0 && !held) b.react = Math.max(0.05, 0.75 - 0.17 * L);
+        if (!held && Math.random() < dt * (0.5 + L)) { /* Reaktion */ }
+        look = { x: threat.it.body.position.x, z: threat.it.body.position.z, y: threat.it.body.position.y };
+        if (L >= 3 && threat.d < 3.4 && Math.random() < (0.35 + 0.1 * L) * dt * 20) catchNow = true;      // fangen
+        else if (L >= 2 && b.dodge <= 0 && threat.d < 6.5) { b.dodge = 0.55; const s = Math.sign(threat.v.x * (b.z - threat.it.body.position.z) - threat.v.z * (b.x - threat.it.body.position.x)) || 1; b.dvx = -threat.v.z * s; b.dvz = threat.v.x * s; const l = Math.hypot(b.dvx, b.dvz) || 1; b.dvx /= l; b.dvz /= l; }
+      }
+      if (b.dodge > 0 && b.dvx !== undefined) { goal = { x: b.x + b.dvx * 3, z: b.z + b.dvz * 3 }; speed = 3.2 + 1.6 * skill; }
+      else if (held && rec.status !== undefined) {
+        // Ziel wählen und werfen
+        const tgt = foes.sort((a, c) => Math.hypot(a.pos.x - b.x, a.pos.z - b.z) - Math.hypot(c.pos.x - b.x, c.pos.z - b.z))[0];
+        if (tgt) {
+          const lead = L >= 4 ? 0.28 : 0, tx = tgt.pos.x + tgt.pos.vx * lead, tz = tgt.pos.z + tgt.pos.vz * lead, dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
+          look = { x: tx, z: tz, y: 1.45 }; b.aimErr ??= (Math.random() - 0.5) * (0.5 - 0.1 * L);
+          const want = Math.atan2(-dx, -dz), err = Math.abs(wrap(want - b.yaw));
+          if (d > 11) goal = { x: b.x + dx / d * 2, z: b.z + dz / d * 2 }, speed *= 0.8; // näher ran
+          if (b.charge > 0) { aim = true; b.charge -= dt; if (b.charge <= 0) { aim = false; b.cd = 1.2 - 0.18 * L + Math.random() * 0.8; b.lockT = 0.25; } }
+          else if (b.cd <= 0 && err < 0.2 && d < 18 && d > 1.2) { b.charge = Math.max(0.25, 0.4 + d / 40) * (1 - 0.15 * skill); b.charge0 = b.charge; aim = true; b.shotD = d; b.shotDy = 1.1 - 1.55; }
+        } else if (b.charge > 0) { aim = false; b.charge = 0; }
+        if (!goal) { // Position halten / leicht pendeln
+          if (!b.wander || Math.hypot(b.wander.x - b.x, b.wander.z - b.z) < 0.5 || b.t > 2.5) { b.t = 0; b.wander = { x: rect[0] + Math.random() * (rect[1] - rect[0]), z: rect[2] + Math.random() * (rect[3] - rect[2]) }; }
+          goal = b.wander; speed *= 0.5;
+        }
+      } else if (rec.status === 'in' || rec.status === 'out') {
+        // Ball suchen: nächster liegender Ball in meinem erlaubten Bereich
+        let best = null, bd = 1e9;
+        for (const it of balls) {
+          const p = it.body.position, v = it.body.velocity; if (p.y > 0.9 || Math.hypot(v.x, v.y, v.z) > 2.2) continue;
+          if (!(rec.status === 'in' && p.x >= rect[0] - 1.4 && p.x <= rect[1] + 1.4 && p.z >= rect[2] - 1.4 && p.z <= rect[3] + 1.4)) continue;
+          const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; best = it; }
+        }
+        if (best && rec.status === 'in') {
+          const p = best.body.position; goal = { x: clamp(p.x, rect[0], rect[1]), z: clamp(p.z, rect[2], rect[3]) };
+          if (Math.hypot(p.x - b.x, p.z - b.z) < 1.6) { look = { x: p.x, z: p.z, y: p.y }; tap = true; }
+        } else if (foes.length) {   // Abwehrposition: Gegner im Blick, an der Mittellinie pendeln
+          const f = foes[0]; look = { x: f.pos.x, z: f.pos.z, y: 1.2 };
+          if (!b.wander || Math.hypot(b.wander.x - b.x, b.wander.z - b.z) < 0.5 || b.t > 2) { b.t = 0; b.wander = { x: rect[0] + Math.random() * (rect[1] - rect[0]), z: rect[2] + Math.random() * (rect[3] - rect[2]) }; }
+          goal = b.wander; speed *= 0.55;
+        }
+      }
+      if (rec.status === 'out' && !goal) { /* wartet im Gefängnis */ }
+    }
+    b.t += dt;
+    // Bewegung
+    let mvx = 0, mvz = 0;
+    if (goal) { const dx = goal.x - b.x, dz = goal.z - b.z, d = Math.hypot(dx, dz); if (d > 0.15) { mvx = dx / d; mvz = dz / d; } }
+    const k = Math.min(1, dt * 8); b.vx += (mvx * speed - b.vx) * k; b.vz += (mvz * speed - b.vz) * k;
+    let nx = b.x + b.vx * dt, nz = b.z + b.vz * dt;
+    if (!inR(nx, nz) && rect[1] - rect[0] > 0.1) { nx = clamp(nx, rect[0], rect[1]); nz = clamp(nz, rect[2], rect[3]); }
+    else if (rect[1] - rect[0] <= 0.1) { nx = b.x; nz = b.z; }
+    b.x = nx; b.z = nz; b.sp = Math.hypot(b.vx, b.vz);
+    // Blick
+    let tyaw = b.sp > 0.3 ? Math.atan2(-b.vx, -b.vz) : b.yaw, pitch = 0;
+    if (look) {
+      const dx = look.x - b.x, dz = look.z - b.z, d = Math.hypot(dx, dz) || 0.01; tyaw = Math.atan2(-dx, -dz) + (aim || b.charge > 0 || b.lockT > 0 ? (b.aimErr || 0) : 0);
+      if ((held || b.lockT > 0) && (aim || b.charge > 0 || b.lockT > 0)) {   // Wurfparabel
+        const cc = clamp((b.charge0 ?? 0.6) / 1.05, 0.12, 1), vv = 4.5 + 15 * cc, dy = (look.y ?? 1.1) - 1.5, disc = vv ** 4 - G * (G * d * d + 2 * dy * vv * vv);
+        pitch = disc > 0 ? Math.atan((vv * vv - Math.sqrt(disc)) / (G * d)) - 0.17 : 0.3;
+      } else pitch = Math.atan2((look.y ?? 1.1) - 1.6, d);
+    }
+    const turn = (2.6 + 2.0 * skill) * dt, dy = wrap(tyaw - b.yaw); b.yaw += clamp(dy, -turn * 2.2, turn * 2.2);
+    // Pose / Kamera / Eingabe an die Remote-Struktur übergeben
+    const eyeY = 1.6 + b.lift, cy = Math.cos(pitch);
+    r.pose = { p: [b.x, b.lift, b.z], ry: b.yaw, by: b.yaw, rx: 0, rz: 0, sp: b.sp, md: [0, -1], air: 0, dip: 0, pit: pitch, cr: 0, ln: 0, spr: b.sp > 4 ? 1 : 0, ed: 0, h: null };
+    r.camv = [b.x, eyeY, b.z, -Math.sin(b.yaw) * cy, Math.sin(pitch), -Math.cos(b.yaw) * cy];
+    r.f = { actionHeld: false, aimHeld: aim }; r.last = performance.now();
+    r.proxy.velocity.set(b.vx, 0, b.vz);
+    if (tap) r.input.tapO = [0, 0];
+    if (catchNow) r.input.catchPressed = true;
+    if (held && !aim && b.charge <= 0 && !play) { /* Ball im Spielstopp halten */ }
+    // Bälle im Leerlauf (kein Spiel): ablegen, damit sie nicht ewig gehalten werden
+    if (!play && held && (b.t % 4) < dt) r.input.dropPressed = true;
+  }
+}

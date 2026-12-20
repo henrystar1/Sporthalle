@@ -175,6 +175,10 @@ export class Game {
     if (!live || th === undefined || th === pid || this.state.phase !== 'play') return;
     this.say(`${this.pl(pid)?.name || '?'} fängt den Ball!`); this.fire('catch', pid, th);
   }
+  onBasket(ball) {
+    if (!this.auth || this.state.phase !== 'play' || ball.thrower === undefined) return;
+    this.say(`${this.pl(ball.thrower)?.name || '?'} trifft den Korb!`); this.fire('basket', ball.thrower, ball.thrower);
+  }
   fire(on, vid, tid) {
     if (this.state.phase !== 'play') return;
     const V = this.pl(vid), T = this.pl(tid); if (!V || V.team < 0) return;
@@ -246,7 +250,15 @@ export class Game {
       ];
       s.win = { type: 'lastTeam', score: 5, time: 600, by: 'active' };
       this.addBalls(2, 'volleyball', 0, 0);
-      if (name === 'panther') this.addMattenberg(0, 0);
+      if (name === 'panther') {
+        this.addMattenberg(0, 0);
+        // Pantherball: schon ein Treffer befreit den (ausgeschiedenen) Werfer, ein Korbtreffer befreit das ganze Team
+        s.rules = [
+          K('hit', { actions: [{ a: 'out', who: 'victim' }] }),
+          K('hit', { throwerStatus: 'out', actions: [{ a: 'free', who: 'thrower' }] }),
+          K('basket', { thrower: 'same', victimStatus: 'any', actions: [{ a: 'free', who: 'teamVictim', n: 99 }] }),
+        ];
+      }
     }
     if (name === 'huehner') {
       // Zwei Hälften, man wirft sich ab. Getroffene gehen auf die Bank im gegnerischen Feld; fängt man dort einen direkten Ball, ist man wieder frei.

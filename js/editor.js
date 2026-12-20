@@ -27,6 +27,7 @@ export class Editor {
       { id: 'handball', label: 'Handball', make: (p) => E().makeBall('handball', p) },
       { id: 'basketball', label: 'Basketball', make: (p) => E().makeBall('basketball', p) },
     ];
+    this.stockMax = Math.max(-1, ...equip.items.map(i => i.nid ?? -1));
     this.active = false; this.sel = 0; this.rot = 0; this.snap = 0.25;
     this.fp = new THREE.Vector3(); this.yaw = 0; this.pitch = -0.25;
     this.ghosts = new Map(); this.ghostRoot = new THREE.Group(); this.ghostRoot.visible = false; scene.add(this.ghostRoot);
@@ -130,15 +131,40 @@ export class Editor {
   }
   // Host
   _hostSpawn(id, m) {
-    if (this.game.state.phase === 'play' && id !== 0) { this.net._sendTo(id, { t: 'ev', k: 'toast', m: 'Während des Spiels baut nur der Host' }); return; }
+    if (id !== 0) { this.net._sendTo(id, { t: 'ev', k: 'toast', m: 'Nur der Host kann bauen' }); return; }
     const c = this.catalog.find(x => x.id === m.kind); if (!c) return;
     const built = this.equip.items.filter(i => i.ed).length; if (built >= MAX_BUILT) { this.net._sendTo(id, { t: 'ev', k: 'toast', m: 'Zu viele Bauteile' }); if (id === 0) this.toast('Zu viele Bauteile'); return; }
-    const it = c.make({ x: m.x, y: m.y, z: m.z }, m.yaw || 0); if (it) { it.ed = true; this.net.sound?.grab?.(new THREE.Vector3(m.x, m.y, m.z)); }
+    const it = c.make({ x: m.x, y: m.y, z: m.z }, m.yaw || 0); if (it) { it.ed = true; it.edId = c.id; this.net.sound?.grab?.(new THREE.Vector3(m.x, m.y, m.z)); }
   }
   _hostDelete(id, m) {
-    const it = this.net.byNid.get(m.nid); if (!it || !it.ed) { if (id === 0) this.toast('Nur selbst gebaute Teile lassen sich löschen'); else this.net._sendTo(id, { t: 'ev', k: 'toast', m: 'Nur gebaute Teile lassen sich löschen' }); return; }
+    if (id !== 0) return; const it = this.net.byNid.get(m.nid); if (!it || !it.ed) { if (id === 0) this.toast('Nur selbst gebaute Teile lassen sich löschen'); else this.net._sendTo(id, { t: 'ev', k: 'toast', m: 'Nur gebaute Teile lassen sich löschen' }); return; }
     this.equip.remove(it);
   }
+
+  // ------------------------------------------------------------------ Aufbau speichern / laden (localStorage, nur Host)
+  layouts() { try { return JSON.parse(localStorage.getItem('sh_layouts') || '{}'); } catch (_) { return {}; } }
+  _store(o) { try { localStorage.setItem('sh_layouts', JSON.stringify(o)); return true; } catch (_) { this.toast('Speichern nicht möglich'); return false; } }
+  saveLayout(name) {
+    name = (name || '').trim().slice(0, 30); if (!name) { this.toast('Bitte einen Namen eingeben'); return false; }
+    const r4 = (v) => Math.round(v * 10000) / 10000, pose = (b) => [r4(b.position.x), r4(b.position.y), r4(b.position.z), r4(b.quaternion.x), r4(b.quaternion.y), r4(b.quaternion.z), r4(b.quaternion.w)];
+    const MOVE = new Set(['cart', 'mat', 'ball', 'bigmat', 'bigbox', 'smallbox', 'beam', 'parallel', 'bench', 'goal', 'bbtrolley', 'boxpart']);
+    const data = { v: 1, t: Date.now(), stock: [], ed: [] };
+    for (const it of this.equip.items) {
+      if (it.ed && it.edId) data.ed.push([it.edId, ...pose(it.body)]);
+      else if (it.nid !== undefined && it.nid <= this.stockMax && MOVE.has(it.kind)) data.stock.push([it.nid, it.kind, ...pose(it.body)]);
+    }
+    const all = this.layouts(); all[name] = data; if (!this._store(all)) return false;
+    this.toast(`Aufbau „${name}“ gespeichert (${data.ed.length} gebaute Teile)`); return true;
+  }
+  loadLayout(name) {
+    const d = this.layouts()[name]; if (!d || this.net.isClient) return false;
+    for (const it of [...this.equip.items]) if (it.ed) this.equip.remove(it);
+    const set = (b, a) => { b.position.set(a[0], a[1], a[2]); b.quaternion.set(a[3], a[4], a[5], a[6]); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.wakeUp?.(); };
+    for (const a of d.stock) { const it = this.net.byNid.get(a[0]); if (it && it.kind === a[1]) { this.inter.release?.(); set(it.body, a.slice(2)); } }
+    for (const a of d.ed) { const c = this.catalog.find(x => x.id === a[0]); if (!c) continue; const it = c.make({ x: a[1], y: a[2], z: a[3] }, 0); if (it) { it.ed = true; it.edId = c.id; set(it.body, a.slice(1)); } }
+    this.toast(`Aufbau „${name}“ geladen`); return true;
+  }
+  deleteLayout(name) { const all = this.layouts(); delete all[name]; this._store(all); }
 
   // ------------------------------------------------------------------ Frame
   update(dt) {

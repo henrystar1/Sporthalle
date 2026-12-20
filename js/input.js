@@ -162,7 +162,10 @@ export class Input {
     this.resetTouchGrab = () => { this.touchGrab = false; };
     // Browser-Gesten (Zoom/Scrollen) unterbinden
     document.addEventListener('gesturestart', (e) => e.preventDefault());
-    document.addEventListener('touchmove', (e) => { if (this.started) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', (e) => { if (this.started && !e.target.closest?.('#lobby, #editor, .scrollable')) e.preventDefault(); }, { passive: false });
+    // Kein versehentliches Markieren/Lupe auf dem iPad
+    document.addEventListener('selectstart', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
+    document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
   }
 
   /** Bewegungsvektor (-1..1) aus Tastatur und Touch zusammenführen */

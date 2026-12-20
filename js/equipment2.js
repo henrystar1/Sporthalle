@@ -80,7 +80,10 @@ export class Extras {
   }
 
   // ====================================================================== Hilfen
-  _reg(kind, body, mesh, extra) { return this.equip.register(kind, body, mesh, extra); }
+  _reg(kind, body, mesh, extra) {
+    if (kind === 'bigbox' || kind === 'bbtrolley' || kind === 'boxpart' || kind === 'smallbox') body.collisionFilterGroup = P.GROUP.LOW;   // begehbar (Spieler steht per Strahl darauf)
+    return this.equip.register(kind, body, mesh, extra);
+  }
   _body(mass, material, pos, { lin = 0.05, ang = 0.4 } = {}) {
     const b = new CANNON.Body({ mass, material });
     b.position.set(pos.x, pos.y, pos.z); b.linearDamping = lin; b.angularDamping = ang; b.allowSleep = false;
@@ -272,7 +275,7 @@ export class Extras {
     sq.visible = false; // Zielquadrat als Rahmen
     const sqf = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.046, 0.45, 0.59)), new THREE.LineBasicMaterial({ color: 0xd62828 })); sqf.position.set(bx - sx * 0.003, 3.2, 0); g.add(sqf);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.009, 8, 32), std({ color: 0xf06a1a, roughness: 0.35, metalness: 0.6 }));
-    rim.rotation.x = Math.PI / 2; rim.position.set(rx, RIM_Y, 0); g.add(rim);
+    rim.rotation.x = Math.PI / 2; rim.position.set(rx, RIM_Y, 0); g.add(rim); const rimCol = rim.material.color.clone();
     const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - rx) - rimR + 0.1, 0.02, 0.12), std({ color: 0xf06a1a, roughness: 0.4, metalness: 0.6 }));
     arm.position.set((bx + rx - sx * rimR) / 2 - sx * 0.0, RIM_Y - 0.01, 0); g.add(arm);
     const netM = new THREE.Mesh(new THREE.CylinderGeometry(rimR, 0.13, 0.4, 16, 5, true), new THREE.MeshBasicMaterial({ map: (() => { const t = this.netTex.clone(); t.repeat.set(10, 3); t.needsUpdate = true; return t; })(), transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
@@ -286,11 +289,11 @@ export class Extras {
     shadow(g); netM.castShadow = false; this.scene.add(g);
     // Physik
     const mk = (x, y, z) => { const b = new CANNON.Body({ type: CANNON.Body.STATIC, material: this.world.M.rim }); b.position.set(x, y, z); b.userData = { surface: 'hard', sfx: 'metal' }; this.world.addBody(b); return b; };
-    const bb = new CANNON.Body({ type: CANNON.Body.STATIC, material: this.world.M.wood }); bb.addShape(new CANNON.Box(V(0.025, 0.525, 0.9))); bb.position.set(bx, 3.425, 0); bb.userData = { surface: 'hard', sfx: 'wood' }; this.world.addBody(bb);
+    const bb = new CANNON.Body({ type: CANNON.Body.STATIC, material: this.world.M.wood }); bb.addShape(new CANNON.Box(V(0.07, 0.525, 0.9)), V(sx * 0.045, 0, 0)); bb.position.set(bx, 3.425, 0); bb.userData = { surface: 'hard', sfx: 'wood' }; this.world.addBody(bb);
     const ring = mk(rx, RIM_Y, 0);
-    for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; ring.addShape(new CANNON.Sphere(0.014), V(Math.cos(a) * rimR, 0, Math.sin(a) * rimR)); }
+    for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; ring.addShape(new CANNON.Sphere(0.03), V(Math.cos(a) * rimR, 0, Math.sin(a) * rimR)); }
     ring.addShape(new CANNON.Box(V(0.075, 0.015, 0.05)), V(sx * 0.3, -0.005, 0));
-    this.hoops.push({ x: rx, z: 0, y: RIM_Y, r: rimR, sx, mesh: netM, wob: 0 });
+    this.hoops.push({ x: rx, z: 0, y: RIM_Y, r: rimR, sx, mesh: netM, wob: 0, rim, rimCol, green: 0 });
   }
 
   // ====================================================================== Kästen
@@ -593,8 +596,10 @@ export class Extras {
       if (d > NET_L) { const k = (d - NET_L) * 900, nx = (A.x - p.x) / d, nz = (A.z - p.z) / d; it.body.applyForce(V(nx * k, 0, nz * k), V(0, 0, 0)); }
     }
   }
+  hoopHit(i) { const h = this.hoops[i]; if (h) { h.wob = 1; h.green = 1.8; } }
   update(dt) {
     this.time += dt;
+    for (const h of this.hoops) if (h.green > 0) { h.green -= dt; h.rim.material.color.set(h.green > 0 ? 0x22dd55 : 0xffffff).multiply(h.green > 0 ? new THREE.Color(1, 1, 1) : h.rimCol); if (h.green > 0) h.rim.material.emissive?.set(0x0a6a22); else h.rim.material.emissive?.set(0x000000); }
     for (const it of this.equip.items) {
       if (it.kind === 'net') this._updateNet(it, dt);
       else if (it.kind === 'netroll') this._updateNetRoll(it);
@@ -602,7 +607,7 @@ export class Extras {
         const p = it.body.position, py = it._py ?? p.y;
         for (const h of this.hoops) {
           if (py > h.y && p.y <= h.y && it.body.velocity.y < 0 && Math.hypot(p.x - h.x, p.z - h.z) < 0.15 && this.time - (it._sc || -9) > 1.5) {
-            it._sc = this.time; this.score++; h.wob = 1;
+            it._sc = this.time; this.score++; this.hoopHit(this.hoops.indexOf(h)); this.onBasket?.(it, this.hoops.indexOf(h));
             this.toast(it.ballType === 'basketball' ? `Treffer! (${this.score})` : `Im Korb! (${this.score})`); this.sound.swish?.(p);
           }
         }

@@ -146,15 +146,16 @@ export class Interaction {
   /** iPad: Antippen eines Balls in Reichweite greift ihn bzw. fängt ihn, wenn er fliegt */
   _tapBall(o) {
     const d = new V3().copy(this.camDir).addScaledVector(this.camRight, o[0]).addScaledVector(this.camUp, o[1]).normalize();
-    let best = null, bd = 1e9;
+    let best = null, bd = 1e9, fly = false;
     for (const it of this.equip.items) {
       if (it.kind !== 'ball' || it.held) continue;
-      const v = new V3(it.body.position.x, it.body.position.y, it.body.position.z).sub(this.camPos), t = v.dot(d);
-      if (t < 0.15 || t > PLAYER.reach + 0.9) continue;
+      const bp = it.body.position, bv = it.body.velocity, flying = Math.hypot(bv.x, bv.y, bv.z) > 1.2;
+      const v = new V3(bp.x, bp.y, bp.z).sub(this.camPos), t = v.dot(d);
+      if (t < 0.15 || t > (flying ? 14 : PLAYER.reach + 0.9)) continue;
       const off = v.clone().addScaledVector(d, -t).length();
-      if (off < 0.22 + 0.1 * t && off < bd) { bd = off; best = it; }
+      if (off < (flying ? 0.45 + 0.12 * t : 0.22 + 0.1 * t) && off < bd) { bd = off; best = it; fly = flying; }
     }
-    if (best) this._takeBall(best);
+    if (best) { if (fly) this.catchUntil = 0.9; else this._takeBall(best); }   // fliegender Ball: Fangfenster öffnen, Ball wird automatisch gefangen
   }
   /** Client: Interaktion läuft beim Host – hier nur Fadenkreuz-Hinweise */
   _viewUpdate() {

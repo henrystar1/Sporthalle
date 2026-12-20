@@ -70,8 +70,16 @@ Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man i
 
 ## Bau-Editor, Hitboxen, 12 Spieler (Dezember 2026)
 - **B** schaltet durch: normal → **Bau-Editor** → alter Baumodus (90°-Raster) → aus. Im Editor verschwindet die Person (auch bei den anderen), die Kamera fliegt frei (WASD, Leertaste hoch, Shift runter, Strg schneller). Das gewählte Teil (Kästen, Bank, Matten, Weichboden, Balken, Barren, Tor, Bälle) erscheint als Vorschau am Fadenkreuz, rastet auf 25 cm ein und wird mit Linksklick gesetzt; Q/E drehen 15°, R 90°, X/Rechtsklick löscht gebaute Teile. iPad: Palette unten mit allen Tasten.
-- Im Mehrspieler baut jeder Spieler (alle sehen es); während eines laufenden Spiels nur der Host. Max. 250 gebaute Teile.
+- Gebaut wird nur vom **Host** (bzw. Einzelspieler), alle sehen es. Max. 250 gebaute Teile.
 - Mitspieler haben eine feste Hitbox (man läuft nicht mehr durch sie hindurch); Limit jetzt **12 Spieler** (`MAX_PLAYERS` in `js/net.js`).
 - Im laufenden Spiel rollen Bälle, die aus den Spielfeldern hinausrollen, zurück ins Feld.
 - Namen: Eingabefeld auf dem Startbildschirm, wird im Browser (`localStorage`) gespeichert und über den Köpfen angezeigt.
 
+
+## Update: Bots, Aufbau speichern, Korb (Dezember 2026)
+- **Bot-Gegner** (Lobby-Menü L → „Bot-Gegner“, auch im Einzelspiel): Level 1–5 (Anfänger … Profi). Bots holen Bälle, zielen mit Wurfparabel, weichen aus und fangen (ab Level 3); sie bleiben in ihrem Feld bzw. im Gefängnis. Bots zählen zu den max. 12 Spielern.
+- **Aufbau speichern/laden** (Lobby-Menü): speichert gebaute Teile + Position von Kästen/Matten/Bällen usw. im Browser (`localStorage` `sh_layouts`).
+- **Basketballkorb:** dickerer Ring/Brett für saubere Abpraller; bei Treffer wird der Ring grün (bei allen sichtbar). Neue Regel-Auslöser „Ball im Korb“.
+- **Pantherball:** Treffer befreit (ausgeschiedener Werfer) und ein Korbtreffer befreit das ganze Team des Schützen.
+- Große/kleine Kästen sind jetzt begehbar (kein Durchfallen mehr). Bälle, die aus der Welt fliegen, kommen zurück in die Mitte.
+- iPad: Lobby-Menü und Editor-Palette scrollbar, kein versehentliches Markieren; Antippen eines fliegenden Balls fängt ihn (auch aus größerer Entfernung).

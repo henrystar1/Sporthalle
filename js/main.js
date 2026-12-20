@@ -14,6 +14,7 @@ import { Net } from './net.js';
 import { Game } from './minigame.js';
 import { LobbyUI } from './lobby-ui.js';
 import { Editor } from './editor.js';
+import { Bots } from './bots.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -64,7 +65,9 @@ const inter = new Interaction({ scene, camera, world, equip, hall, player, sound
 const net = new Net({ scene, world, equip, extras, hall, player, inter, input, camera, toast, sound });
 const game = new Game({ net, equip, extras, scene, player, camera, toast });
 let ui = null;
+extras.onBasket = (ball, i) => { net._bc({ t: 'ev', k: 'hoop', i }); game.onBasket(ball, i); };
 const editor = new Editor({ scene, camera, player, world, equip, extras, net, game, input, inter, toast });
+const bots = new Bots({ net, equip, game, toast }); window.__bots = bots;
 let bstage = 0; // 0 normal, 1 Editor (fliegen), 2 Baumodus (laufen, 90°-Raster)
 const badge = $('buildbadge');
 function setStage(s) {
@@ -110,6 +113,11 @@ const stats = { fps: 0 };
 
 // Bälle, die im laufenden Spiel aus dem Spielfeld (bzw. Feldzonen) rollen, kommen zurück
 function ballReturn(dt) {
+  // Sicherheitsnetz: Bälle, die aus der Welt fliegen, kommen in die Hallenmitte zurück
+  for (const it of equip.items) {
+    if (it.kind !== 'ball' || it.held) continue; const b = it.body, p = b.position, v = b.velocity;
+    if (Math.abs(p.x) > HALL.L / 2 + 1 || p.z > HALL.W / 2 + 1 || p.z < -(12.4 + 9) || p.y > HALL.H + 1 || p.y < -2 || Math.hypot(v.x, v.y, v.z) > 45) { b.position.set((Math.random() - 0.5) * 2, 1.2, (Math.random() - 0.5) * 2); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; }
+  }
   const s = game.state; if (s.phase !== 'play') return;
   const fz = s.zones.filter(z => z.type === 'team' || z.type === 'pen' || z.type === 'jail' || z.type === 'free');
   const rects = fz.length ? fz.map(z => [z.x0, z.x1, z.z0, z.z1]) : [[-HALL.L / 2, HALL.L / 2, -HALL.W / 2, HALL.W / 2]];
@@ -119,8 +127,10 @@ function ballReturn(dt) {
     const b = it.body, px = b.position.x, pz = b.position.z; if (b.position.y > 0.9) continue;
     let best = null, bd = 1e9, inside = false;
     for (const r of rects) {
+      const ex = Math.min(Math.max(px, r[0]), r[1]), ez = Math.min(Math.max(pz, r[2]), r[3]);
+      if (Math.hypot(ex - px, ez - pz) < 1.3) { inside = true; break; }   // knapp außerhalb (z. B. Mittellinie) zählt noch als Feld
       const cx = Math.min(Math.max(px, r[0] + M), r[1] - M), cz = Math.min(Math.max(pz, r[2] + M), r[3] - M);
-      const d = Math.hypot(cx - px, cz - pz); if (d < 0.05) { inside = true; break; } if (d < bd) { bd = d; best = [cx, cz]; }
+      const d = Math.hypot(cx - px, cz - pz); if (d < bd) { bd = d; best = [cx, cz]; }
     }
     if (inside || !best) continue;
     const k = Math.min(1, bd / 0.8) * 2.6 + 0.6, dx = (best[0] - px) / bd, dz = (best[1] - pz) / bd;
@@ -131,7 +141,7 @@ function ballReturn(dt) {
 function frame() {
   const _now = performance.now(); const dt = Math.min((_now - _last) / 1000, 0.05); _last = _now;
   const active = input.started && !ui?.open && (input.locked || input.isTouch || params.has('free'));
-  if (active && input.buildPressed) { input.buildPressed = false; setStage((bstage + 1) % 3); }
+  if (active && input.buildPressed) { input.buildPressed = false; if (net.isClient) toast('Nur der Host kann bauen'); else setStage((bstage + 1) % 3); }
   if (editor.active && !(active || params.has('free'))) { editor.exit(); bstage = 0; document.body.classList.remove('build'); }
   if (editor.active) {
     world.step(P.FIXED_DT, dt, 4); editor.update(dt);
@@ -151,7 +161,7 @@ function frame() {
     player.post(dt, input, {});
   }
   if (!net.isClient) ballReturn(dt);
-  net.update(dt); if (!net.online) game.update(dt); ui?.tick(dt);
+  bots.update(dt); net.update(dt); if (!net.online && !net.hasBots) game.update(dt); ui?.tick(dt);
   extras.update(dt); equip.update(); hall.update(dt);
 
   // Sonne/Schatten folgt dem Spieler
@@ -178,7 +188,7 @@ function frame() {
 
 // Ladebalken (Texturen sind prozedural – es gibt nur kurze Wartezeit)
 bar.style.width = '100%'; goBtn.disabled = false; goBtn.textContent = 'Einzelspiel / Aufbauen';
-ui = new LobbyUI({ game, net, input, canvas, startGame: start });
+ui = new LobbyUI({ game, net, input, canvas, startGame: start, editor, bots });
 {
   const nameEl = $('mp-name'), codeEl = $('mp-code'), hostB = $('mp-host'), joinB = $('mp-join'), msg = $('mp-msg');
   try { nameEl.value = localStorage.getItem('sh_name') || ''; } catch (_) {}
@@ -196,6 +206,6 @@ for (const b of document.querySelectorAll('#quality [data-q]')) {
   b.classList.toggle('on', b.dataset.q === qname);
   b.addEventListener('click', () => { try { localStorage.setItem('sh_quality', b.dataset.q); } catch (_) {} const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.toString(); });
 }
-window.__game = { net, game, ui, extras, qname, scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
+window.__game = { editor, bots, net, game, ui, extras, qname, scene, camera, world, player, equip, hall, inter, input, sound, renderer, stats, P, THREE, toast };
 requestAnimationFrame(frame);
 if (params.has('auto')) { input.started = true; document.body.classList.add('started'); startOverlay.style.display = 'none'; }
