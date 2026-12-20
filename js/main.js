@@ -61,7 +61,7 @@ const player = new Player({ scene, camera, world, sound, toast, extras });
 const inter = new Interaction({ scene, camera, world, equip, hall, player, sound, input, toast, extras });
 
 const net = new Net({ scene, world, equip, extras, hall, player, inter, input, camera, toast, sound });
-const game = new Game({ net, equip, scene, player, camera, toast });
+const game = new Game({ net, equip, extras, scene, player, camera, toast });
 let ui = null;
 
 // Rollverhalten der Wagen (Lenkrollen) in jedem Physik-Substep

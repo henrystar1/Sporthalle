@@ -16,7 +16,7 @@ const HELD = ['actionHeld', 'aimHeld'];
 
 const MAKERS = {
   equip: ['makeBall', 'makeMat', 'makeRoll', 'makeRunner', 'makeGoal', 'makeBallCart', 'makeMatCart'],
-  extras: ['makePost', 'makeBar', 'makeNetRoll', '_finishNet', 'removeNet', 'makeBigBox', '_spawnTrolley', '_spawnPart', 'loosenBigBox', 'tightenBigBox', 'makeSmallBox', 'makeBigMat', 'makeBeam', 'makeParallel'],
+  extras: ['makePost', 'makeBar', 'makeNetRoll', '_finishNet', 'removeNet', 'makeBigBox', '_spawnTrolley', '_spawnPart', 'loosenBigBox', 'tightenBigBox', 'makeSmallBox', 'makeBigMat', 'makeBeam', 'makeParallel', 'makeBench'],
 };
 
 /** Mitspieler-Avatar mit Namensschild (Pose wird interpoliert) */
@@ -293,7 +293,7 @@ export class Net {
   }
   _clientEvent(m) {
     if (m.k === 'toast') this.toast(m.m);
-    else if (m.k === 'tp') { const b = this.player.body; b.position.x = m.x; b.position.z = m.z; b.velocity.set(0, 0, 0); if (m.yaw !== undefined) this.player.yaw = m.yaw; this.player.vel.set(0, 0); }
+    else if (m.k === 'tp') { const b = this.player.body; b.position.x = m.x; b.position.z = m.z; if (m.lift) this.player.feetY += m.lift; b.velocity.set(0, 0, 0); if (m.yaw !== undefined) this.player.yaw = m.yaw; this.player.vel.set(0, 0); }
     else if (m.k === 'snd') this.sound.impact?.({ kind: m.kind }, m.v, { userData: { sfx: m.sfx } }, m.pos);
   }
   _applySnap(m) {

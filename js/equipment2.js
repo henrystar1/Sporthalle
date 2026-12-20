@@ -497,6 +497,23 @@ export class Extras {
     }
     return this._reg('beam', body, shadow(g), { name: 'Schwebebalken', fixable: true, horizontal: true, _m0: 60 });
   }
+  /** Turnbank (Langbank): 2,4 m, 42 cm hoch – zum Draufstehen/Sitzen, Ausscheide-Bank bei Spielen */
+  makeBench(pos, yaw = 0) {
+    const body = this._body(22, this.world.M.wood, pos, { ang: 0.6 });
+    body.addShape(new CANNON.Box(V(1.2, 0.02, 0.14)), V(0, 0.19, 0));                 // Sitzbrett (Oberkante +0,21)
+    for (const x of [-1.0, 1.0]) body.addShape(new CANNON.Box(V(0.025, 0.19, 0.12)), V(x, 0, 0));
+    body.quaternion.setFromEuler(0, yaw, 0);
+    body.userData = { surface: 'wood', kind: 'bench', sfx: 'wood' }; body.collisionFilterGroup = P.GROUP.LOW; this.world.addBody(body);   // LOW: begehbar wie Matten/Balken
+    const g = new THREE.Group();
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.04, 0.28, 2, 0.012), this.woodLight); seat.position.y = 0.19; g.add(seat);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.042, 0.05), new THREE.MeshStandardMaterial({ color: 0xc23a2e, roughness: 0.7 })); stripe.position.y = 0.19; g.add(stripe);
+    for (const x of [-1.0, 1.0]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.24), this.wood); leg.position.set(x, 0, 0); g.add(leg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.3), this.equip.rubber); foot.position.set(x, -0.19, 0); g.add(foot);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.035, 0.03), this.metal); rail.position.set(0, -0.12, 0); g.add(rail);
+    return this._reg('bench', body, shadow(g), { name: 'Bank', horizontal: true, _m0: 22 });
+  }
   makeParallel(pos, yaw = 0) {
     const body = this._body(90, this.world.M.wood, pos, { ang: 0.6 });
     for (const x of [-0.21, 0.21]) body.addShape(new CANNON.Box(V(0.025, 0.025, 1.75)), V(x, 0, 0));
@@ -616,5 +633,10 @@ export class Extras {
     for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) this.makeSmallBox({ x: gC + 2.1, y: 0.205 + k * 0.405, z: zB + 0.45 + j * 0.62 }, 0);
     this.makeBeam({ x: gC + 2.5, y: 0.67 + 0.02, z: zB + 5.0 }, 0);
     this.makeParallel({ x: gC - 2.4, y: 1.452, z: zB + 4.6 }, 0);
+    // Mehr große Kästen (A, B, C) und Bänke (A)
+    this.makeBigBox({ x: gC - 2.2, y: 0.17, z: zB + 1.35 }, 0);
+    this.makeBigBox({ x: gA + 1.8, y: 0.17, z: zB + 0.55 }, 0); this.makeBigBox({ x: gA + 1.8, y: 0.17, z: zB + 1.4 }, 0, { segs: 3 });
+    this.makeBigBox({ x: gB + 1.8, y: 0.17, z: zB + 0.55 }, 0); this.makeBigBox({ x: gB + 1.8, y: 0.17, z: zB + 1.4 }, 0, { segs: 3 });
+    for (let i = 0; i < 4; i++) this.makeBench({ x: gA - 1.6, y: 0.215, z: zB + 0.4 + i * 0.4 }, 0);
   }
 }

@@ -8,10 +8,10 @@ const { CANNON } = P;
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const LIGHT_KINDS = new Set(['mat', 'roll', 'runner', 'boxpart', 'goal', 'bigmat', 'smallbox', 'beam', 'parallel', 'netroll']);   // Gier wird beim Halten stabilisiert
+const LIGHT_KINDS = new Set(['mat', 'roll', 'runner', 'boxpart', 'goal', 'bigmat', 'smallbox', 'beam', 'parallel', 'netroll', 'bench']);   // Gier wird beim Halten stabilisiert
 const BUILD_KINDS = new Set([...LIGHT_KINDS, 'post', 'bar']);   // im Baumodus in 90°-Schritten ausrichtbar
-const TWO_CARRY = new Set(['goal', 'beam', 'parallel', 'cart', 'bigmat']);   // lassen sich zu zweit tragen/schieben
-const UPRIGHT = new Set(['beam', 'parallel', 'goal']);   // bleiben beim Tragen waagerecht
+const TWO_CARRY = new Set(['goal', 'beam', 'parallel', 'cart', 'bigmat', 'bench']);   // lassen sich zu zweit tragen/schieben
+const UPRIGHT = new Set(['beam', 'parallel', 'goal', 'bench']);   // bleiben beim Tragen waagerecht
 const Y3 = new V3(0, 1, 0);
 const tq = new THREE.Quaternion(), tm = new THREE.Matrix4();
 /** Orientierung auf die nächste der 24 achsenparallelen Lagen runden */

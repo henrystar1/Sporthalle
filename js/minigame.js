@@ -23,8 +23,8 @@ export function emptyState() {
 const R = (x0, z0, x1, z1) => ({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) });
 
 export class Game {
-  constructor({ net, equip, scene, player, camera, toast }) {
-    Object.assign(this, { net, equip, scene, player, camera, toast });
+  constructor({ net, equip, extras, scene, player, camera, toast }) {
+    Object.assign(this, { net, equip, extras, scene, player, camera, toast });
     this.state = emptyState(); this.spawned = []; this.corner = null; this.tool = { type: 'team', team: 0 };
     this.onChange = null; this._acc = 0; this._sig = ''; this._cool = new Map(); this._zoneObjs = new THREE.Group(); scene.add(this._zoneObjs);
     net.game = this; net.onGame = (s) => this.applyState(s); net.onPlayers = () => { this.refreshColors(); this.onChange?.(); };
@@ -101,9 +101,9 @@ export class Game {
   // ------------------------------------------------------------------ Zonen
   _zoneOf(p, types) { return this.state.zones.filter(z => types.includes(z.type) && z.team === p.team); }
   _pt(z) { return { x: z.x0 + 0.6 + Math.random() * Math.max(0.1, z.x1 - z.x0 - 1.2), z: z.z0 + 0.6 + Math.random() * Math.max(0.1, z.z1 - z.z0 - 1.2) }; }
-  tp(p, x, z) { this.net.sendEvent(p.id, { k: 'tp', x, z }); }
+  tp(p, x, z, lift = 0) { this.net.sendEvent(p.id, { k: 'tp', x, z, lift }); }
   _toStart(p) { const z = this._zoneOf(p, ['start'])[0] || this._zoneOf(p, ['team', 'pen'])[0]; if (z) { const c = this._pt(z); this.tp(p, c.x, c.z); } }
-  _toJail(p) { const z = this._zoneOf(p, ['jail'])[0]; if (z) { const c = this._pt(z); this.tp(p, c.x, c.z); } }
+  _toJail(p) { const z = this._zoneOf(p, ['jail'])[0]; if (z) { const c = this._pt(z); this.tp(p, c.x, c.z, 0.5); } }
   _enforce() {
     const me = this.me(); if (!me || me.team < 0 || me.status === undefined) return;
     const b = this.player.body, m = 0.38; let x = b.position.x, z = b.position.z, hit = false;
@@ -219,6 +219,7 @@ export class Game {
   // ------------------------------------------------------------------ Vorlagen & Bausteine
   clearSpawned() { for (const it of this.spawned) if (this.equip.items.includes(it)) this.equip.remove(it); this.spawned = []; }
   addBalls(n = 2, type = 'volleyball', x = 0, z = 0) { if (!this.auth) return; for (let i = 0; i < n; i++) this.spawned.push(this.equip.makeBall(type, { x: x + (i - (n - 1) / 2) * 0.5, y: 1.0 + i * 0.25, z })); }
+  addBench(x = 0, z = 0, yaw = 0) { if (!this.auth) return; this.spawned.push(this.extras.makeBench({ x, y: 0.22, z }, yaw)); }
   addMattenberg(x = 0, z = 0) {
     if (!this.auth) return; const col = '#2a5db8', E = this.equip, h = 0.25;
     const layers = [[-1, 0, 1], [-0.5, 0.5], [0]];
@@ -235,7 +236,7 @@ export class Game {
     if (name === 'voelker' || name === 'panther') {
       s.teams = [{ name: 'Rot', color: A }, { name: 'Blau', color: B }];
       s.zones = [
-        { type: 'team', team: 0, label: 'Feld Rot', ...R(-16, -10, -0.5, 10) }, { type: 'team', team: 1, label: 'Feld Blau', ...R(0.5, -10, 16, 10) },
+        { type: 'pen', team: 0, label: 'Feld Rot', ...R(-16, -10, -0.5, 10) }, { type: 'pen', team: 1, label: 'Feld Blau', ...R(0.5, -10, 16, 10) },
         { type: 'jail', team: 0, label: 'Gefängnis Rot', ...R(16.5, -9.5, 19.5, 9.5) }, { type: 'jail', team: 1, label: 'Gefängnis Blau', ...R(-19.5, -9.5, -16.5, 9.5) },
       ].map(z => ({ id: Math.random().toString(36).slice(2, 7), ...z }));
       s.rules = [
@@ -248,17 +249,19 @@ export class Game {
       if (name === 'panther') this.addMattenberg(0, 0);
     }
     if (name === 'huehner') {
-      s.teams = [{ name: 'Hühner', color: '#e0b020' }, { name: 'Fänger', color: B }];
+      // Zwei Hälften, man wirft sich ab. Getroffene gehen auf die Bank im gegnerischen Feld; fängt man dort einen direkten Ball, ist man wieder frei.
+      s.teams = [{ name: 'Rot', color: A }, { name: 'Blau', color: B }];
       s.zones = [
-        { type: 'pen', team: 0, label: 'Hühnerstall', ...R(-3, -3, 3, 3) }, { type: 'ban', team: 1, label: 'Nur Hühner', ...R(-3, -3, 3, 3) },
-        { type: 'start', team: 1, label: 'Start Fänger', ...R(8, -6, 12, 6) }, { type: 'jail', team: 0, label: 'Raus (Hühner)', ...R(15, -9.5, 19, -6) },
+        { type: 'pen', team: 0, label: 'Feld Rot', ...R(-16, -10, -0.5, 10) }, { type: 'pen', team: 1, label: 'Feld Blau', ...R(0.5, -10, 16, 10) },
+        { type: 'jail', team: 0, label: 'Bank Rot (im Feld Blau)', ...R(13.9, -1.5, 15.1, 1.5) }, { type: 'jail', team: 1, label: 'Bank Blau (im Feld Rot)', ...R(-15.1, -1.5, -13.9, 1.5) },
       ].map(z => ({ id: Math.random().toString(36).slice(2, 7), ...z }));
       s.rules = [
-        K('hit', { victim: 0, actions: [{ a: 'out', who: 'victim' }] }),
-        K('catch', { victim: 0, actions: [{ a: 'free', who: 'teamVictim', n: 1 }] }),
+        K('hit', { actions: [{ a: 'out', who: 'victim' }] }),
+        K('catch', { victimStatus: 'out', thrower: 'any', actions: [{ a: 'free', who: 'victim' }] }),
       ];
-      s.win = { type: 'lastTeam', score: 5, time: 180, by: 'active' };
-      for (let i = -1; i <= 1; i++) this.spawned.push(this.equip.makeBall('volleyball', { x: 6, y: 1.0, z: i * 1.5 }));
+      s.win = { type: 'lastTeam', score: 5, time: 600, by: 'active' };
+      this.addBench(14.5, 0, Math.PI / 2); this.addBench(-14.5, 0, Math.PI / 2);
+      this.addBalls(2, 'volleyball', 0, 0);
     }
     this.changed();
   }
@@ -266,6 +269,7 @@ export class Game {
     if (!this.auth) return; const p = this._aheadPoint();
     if (kind === 'mattenberg') this.addMattenberg(p.x, p.z); else if (kind === 'baelle') this.addBalls(2, 'volleyball', p.x, p.z);
     else if (kind === 'handbaelle') this.addBalls(2, 'handball', p.x, p.z);
+    else if (kind === 'bank') this.addBench(p.x, p.z, this.player.yaw || 0);
     this.changed();
   }
 

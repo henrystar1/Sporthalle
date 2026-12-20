@@ -124,7 +124,7 @@ export class Sound {
     switch (item.kind) {
       case 'ball': this.bounce(pos, item.ballType, v); if (ot === 'mat') this.matThud(pos, v * 0.3); break;
       case 'mat': case 'roll': case 'runner': this.matThud(pos, v); break;
-      case 'boxpart': case 'smallbox': case 'bigbox': case 'bbtrolley': case 'beam': case 'parallel': this.wood(pos, v); break;
+      case 'boxpart': case 'smallbox': case 'bigbox': case 'bbtrolley': case 'beam': case 'parallel': case 'bench': this.wood(pos, v); break;
       case 'post': case 'bar': this.metal(pos, v); break;
       case 'bigmat': case 'netroll': this.matThud(pos, v); break;
       case 'goal': this.metal(pos, v); break;
