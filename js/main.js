@@ -7,7 +7,7 @@ import * as P from './phys-defs.js';
 import { buildHall } from './hall.js';
 import { Equipment } from './equipment.js';
 import { Player } from './player.js';
-import { Interaction } from './interaction.js';
+import { Interaction, makeHitMark } from './interaction.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
@@ -98,8 +98,11 @@ renderer.setSize(innerWidth, innerHeight);
 const trailLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 30 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false }));
 const trailRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthTest: false }));
 trailRing.rotation.x = -Math.PI / 2; trailLine.visible = trailRing.visible = false; trailLine.frustumCulled = false; trailLine.renderOrder = trailRing.renderOrder = 6; scene.add(trailLine, trailRing);
+const trailMark = makeHitMark(); scene.add(trailMark);
 function drawTrail(tr) {
-  const on = !!tr?.pts; trailLine.visible = trailRing.visible = on; if (!on) return;
+  const on = !!tr?.pts; trailLine.visible = trailRing.visible = on; trailMark.visible = on && !!tr.mk; if (!on) return;
+  if (tr.mk) { trailMark.position.set(tr.mk[0] + tr.mk[3] * 0.01, tr.mk[1] + tr.mk[4] * 0.01, tr.mk[2] + tr.mk[5] * 0.01); trailMark.lookAt(tr.mk[0] + tr.mk[3], tr.mk[1] + tr.mk[4], tr.mk[2] + tr.mk[5]); }
+  if (tr.sc >= 0) extras.hoopAim(tr.sc);
   const a = trailLine.geometry.attributes.position; for (let i = 0; i < 30; i++) a.setXYZ(i, tr.pts[i * 3] ?? 0, tr.pts[i * 3 + 1] ?? 0, tr.pts[i * 3 + 2] ?? 0); a.needsUpdate = true;
   trailRing.position.set(tr.ring[0], tr.ring[1] + 0.02, tr.ring[2]);
 }

@@ -596,10 +596,15 @@ export class Extras {
       if (d > NET_L) { const k = (d - NET_L) * 900, nx = (A.x - p.x) / d, nz = (A.z - p.z) / d; it.body.applyForce(V(nx * k, 0, nz * k), V(0, 0, 0)); }
     }
   }
+  hoopAim(i) { const h = this.hoops[i]; if (h) h.aim = 0.12; }
   hoopHit(i) { const h = this.hoops[i]; if (h) { h.wob = 1; h.green = 1.8; } }
   update(dt) {
     this.time += dt;
-    for (const h of this.hoops) if (h.green > 0) { h.green -= dt; h.rim.material.color.set(h.green > 0 ? 0x22dd55 : 0xffffff).multiply(h.green > 0 ? new THREE.Color(1, 1, 1) : h.rimCol); if (h.green > 0) h.rim.material.emissive?.set(0x0a6a22); else h.rim.material.emissive?.set(0x000000); }
+    for (const h of this.hoops) {
+      if (h.green > 0) h.green -= dt; if (h.aim > 0) h.aim -= dt;
+      const on = h.green > 0 || h.aim > 0;
+      if (on !== h._on) { h._on = on; h.rim.material.color.copy(on ? new THREE.Color(0x22dd55) : h.rimCol); h.rim.material.emissive?.set(on ? 0x0a6a22 : 0x000000); }
+    }
     for (const it of this.equip.items) {
       if (it.kind === 'net') this._updateNet(it, dt);
       else if (it.kind === 'netroll') this._updateNetRoll(it);

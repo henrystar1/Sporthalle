@@ -82,4 +82,5 @@ Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man i
 - **Basketballkorb:** dickerer Ring/Brett für saubere Abpraller; bei Treffer wird der Ring grün (bei allen sichtbar). Neue Regel-Auslöser „Ball im Korb“.
 - **Pantherball:** Treffer befreit (ausgeschiedener Werfer) und ein Korbtreffer befreit das ganze Team des Schützen.
 - Große/kleine Kästen sind jetzt begehbar (kein Durchfallen mehr). Bälle, die aus der Welt fliegen, kommen zurück in die Mitte.
+- Wurfvorschau: berücksichtigt jetzt Brett, Wände, Matten, Kästen (Abpraller); die erste Kollision ist rot markiert, ein vorhergesagter Korbtreffer färbt den Ring schon beim Zielen grün (auch beim Client).
 - iPad: Lobby-Menü und Editor-Palette scrollbar, kein versehentliches Markieren; Antippen eines fliegenden Balls fängt ihn (auch aus größerer Entfernung).

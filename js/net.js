@@ -389,10 +389,10 @@ export class Net {
       // Vorschau der Flugbahn an den Spieler zurückgeben
       if (r.inter.aiming && r.inter.trail.visible) {
         const a = r.inter.trail.geometry.attributes.position.array, pts = []; for (let i = 0; i < 90; i += 3) pts.push(r3(a[i * 3]), r3(a[i * 3 + 1]), r3(a[i * 3 + 2]));
-        this._sendTo(id, { t: 'trail', pts, ring: [r3(r.inter.ring.position.x), r3(r.inter.ring.position.y), r3(r.inter.ring.position.z)], ch: r3(r.charge) }); r.trailOn = true;
+        this._sendTo(id, { t: 'trail', pts, ring: [r3(r.inter.ring.position.x), r3(r.inter.ring.position.y), r3(r.inter.ring.position.z)], ch: r3(r.charge), mk: r.inter.mark ? [r3(r.inter.mark.p.x), r3(r.inter.mark.p.y), r3(r.inter.mark.p.z), r3(r.inter.mark.n.x), r3(r.inter.mark.n.y), r3(r.inter.mark.n.z)] : null, sc: r.inter.scoreIdx }); r.trailOn = true;
       } else if (r.trailOn) { r.trailOn = false; this._sendTo(id, { t: 'trail', pts: null }); }
       if (r.inter.held) rec.heldAt = performance.now();
-      for (const o of r.inter.trail ? [r.inter.trail, r.inter.ring, r.inter.ring2] : []) o.visible = false;
+      for (const o of r.inter.trail ? [r.inter.trail, r.inter.ring, r.inter.ring2, r.inter.hitMark] : []) o.visible = false;
     }
     // Avatare der Clients
     for (const [id, rec] of this.players) if (rec.remote?.pose) this.avatars.get(id)?.setPose(rec.remote.pose);

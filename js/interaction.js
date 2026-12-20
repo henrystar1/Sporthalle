@@ -25,6 +25,12 @@ function snapQuat(q) {
 }
 const qAxis = (axis, ang) => { const q = new CANNON.Quaternion(); q.setFromAxisAngle(new CANNON.Vec3(axis.x, axis.y, axis.z), ang); return q; };
 
+/** Roter Markierungspunkt (Scheibe + Ring) für die nächste Kollision des Balls */
+export function makeHitMark() {
+  const g = new THREE.Group(), m = (o) => new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: o, side: THREE.DoubleSide, depthTest: false });
+  const d = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), m(0.95)), r = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.22, 28), m(0.8));
+  d.renderOrder = r.renderOrder = 11; g.add(d, r); g.visible = false; return g;
+}
 export class Interaction {
   constructor({ scene, camera, world, equip, hall, player, sound, input, toast, extras }) {
     Object.assign(this, { scene, camera, world, equip, hall, player, sound, input, extras });
@@ -47,6 +53,7 @@ export class Interaction {
     this.ring.rotation.x = -Math.PI / 2; this.ring.visible = false; this.ring.renderOrder = 10; scene.add(this.ring);
     this.ring2 = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.1, 24), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }));
     this.ring2.rotation.x = -Math.PI / 2; this.ring2.visible = false; this.ring2.renderOrder = 10; scene.add(this.ring2);
+    this.hitMark = makeHitMark(); scene.add(this.hitMark); this.mark = null; this.scoreIdx = -1;
 
     world.addEventListener('preStep', () => this._applyHold());
   }
@@ -195,7 +202,7 @@ export class Interaction {
       const px = this.player.body.position.x, pz = this.player.body.position.z;
       for (const L of this.extras.ladders()) { const rel = { x: px - L.c.x, y: pz - L.c.y }; if (Math.abs(rel.x * L.n.x + rel.y * L.n.y) < 1.1 && Math.abs(rel.x * L.w.x + rel.y * L.w.y) < L.halfW + 0.4 && this.player.feetY < 1.8) { this.context.climb = true; break; } }
     }
-    if (!this.held) { this.input.resetTouchGrab?.(); this.trail.visible = this.ring.visible = this.ring2.visible = false; }
+    if (!this.held) { this.input.resetTouchGrab?.(); this.trail.visible = this.ring.visible = this.ring2.visible = this.hitMark.visible = false; }
   }
 
   // ------------------------------------------------------------------ Greifen
@@ -278,7 +285,7 @@ export class Interaction {
     else if (!it.held) b.angularDamping = h.origAngDamp;
     this.held = null; this.input.resetTouchGrab?.();
     if (h.mode === 'drag') this._afterRelease(it, h);
-    this.trail.visible = this.ring.visible = this.ring2.visible = false;
+    this.trail.visible = this.ring.visible = this.ring2.visible = this.hitMark.visible = false;
   }
 
   _updateHeld(dt) {
@@ -438,7 +445,7 @@ export class Interaction {
     const handP = pos.clone().addScaledVector(this.camUp, -r * 0.6).addScaledVector(this.camDir, -r * 0.3);
     this.hands = { right: { pos: handP, weight: 1, grip: 0.3 },
       left: { pos: pos.clone().addScaledVector(this.camRight, -r * 1.3).addScaledVector(this.camDir, -0.02).addScaledVector(this.camUp, -r * 0.2), weight: aimInput ? 0 : 1 } };
-    if (aimInput) { this._preview(it, h.charge); } else this.trail.visible = this.ring.visible = this.ring2.visible = false;
+    if (aimInput) { this._preview(it, h.charge); } else this.trail.visible = this.ring.visible = this.ring2.visible = this.hitMark.visible = false;
   }
   _launch(it, charge) {
     const r = BALLS[it.ballType].r;
@@ -453,25 +460,42 @@ export class Interaction {
   _preview(it, charge) {
     const { origin, vel } = this._launch(it, charge);
     const r = BALLS[it.ballType].r, rest = BALLS[it.ballType].rest;
-    const pos = origin.clone(), v = vel.clone(); const arr = this.trail.geometry.attributes.position.array;
-    let n = 0, bounced = false, hit = null, hit2 = null, t = 0; const h = 1 / 40;
+    const pos = origin.clone(), v = vel.clone(), prev = new V3(); const arr = this.trail.geometry.attributes.position.array;
+    let n = 0, bounces = 0, hit = null, hit2 = null, t = 0, first = null, score = -1; const h = 1 / 40;
+    const from = new CANNON.Vec3(), to = new CANNON.Vec3(), res = new CANNON.RaycastResult(), hoops = this.extras?.hoops || [];
+    const note = (p, nrm) => { if (!first) first = { p: p.clone(), n: nrm.clone() }; };
     while (n < this.NPTS && t < 4) {
-      v.y -= 9.82 * h; v.multiplyScalar(Math.pow(0.98, h)); pos.addScaledVector(v, h); t += h;
+      prev.copy(pos); v.y -= 9.82 * h; v.multiplyScalar(Math.pow(0.98, h)); pos.addScaledVector(v, h); t += h;
+      if (score < 0) for (let k = 0; k < hoops.length; k++) { const q = hoops[k]; if (prev.y > q.y && pos.y <= q.y && Math.hypot(pos.x - q.x, pos.z - q.z) < 0.15) score = k; }
+      // Kollision mit Brett, Wänden, Matten, Kästen … (Strahl über den Schritt)
+      const sp = v.length() || 1, ex = pos.x + v.x / sp * r, ey = pos.y + v.y / sp * r, ez = pos.z + v.z / sp * r;
+      from.set(prev.x, prev.y, prev.z); to.set(ex, ey, ez); res.reset();
+      this.world.raycastClosest(from, to, { collisionFilterMask: P.GROUP.DYN | P.GROUP.LOW, skipBackfaces: true }, res);
+      if (res.hasHit && res.body !== it.body) {
+        const nw = new V3(res.hitNormalWorld.x, res.hitNormalWorld.y, res.hitNormalWorld.z), hp = new V3(res.hitPointWorld.x, res.hitPointWorld.y, res.hitPointWorld.z);
+        note(hp, nw); pos.copy(hp).addScaledVector(nw, r + 0.002);
+        const vn = v.dot(nw); if (vn < 0) { v.addScaledVector(nw, -(1 + rest * 0.8) * vn); v.multiplyScalar(0.9); }
+        if (++bounces > 3) break;
+      }
       if (pos.y <= r) {
-        pos.y = r; if (!hit) hit = pos.clone(); else if (!hit2) hit2 = pos.clone();
-        if (bounced) break; bounced = true; v.y = -v.y * rest * 0.95; v.x *= 0.85; v.z *= 0.85; if (v.y < 0.7) break;
+        pos.y = r; if (!hit) hit = pos.clone(); else if (!hit2) hit2 = pos.clone(); note(pos, new V3(0, 1, 0));
+        if (bounces++ > 2) break; v.y = -v.y * rest * 0.95; v.x *= 0.85; v.z *= 0.85; if (v.y < 0.7) break;
       }
       const hx = HALL.L / 2 - r, hz = HALL.W / 2 - r;
-      if (Math.abs(pos.x) > hx) { pos.x = Math.sign(pos.x) * hx; v.x *= -0.6; }
-      if (pos.z > hz) { pos.z = hz; v.z *= -0.6; }
-      if (pos.y > HALL.H - r) { pos.y = HALL.H - r; v.y = -Math.abs(v.y) * 0.5; }
-      if (n % 1 === 0) { arr[n * 3] = pos.x; arr[n * 3 + 1] = pos.y; arr[n * 3 + 2] = pos.z; n++; }
+      if (Math.abs(pos.x) > hx) { note(pos, new V3(-Math.sign(pos.x), 0, 0)); pos.x = Math.sign(pos.x) * hx; v.x *= -0.6; }
+      if (pos.z > hz) { note(pos, new V3(0, 0, -1)); pos.z = hz; v.z *= -0.6; }
+      if (pos.y > HALL.H - r) { note(pos, new V3(0, -1, 0)); pos.y = HALL.H - r; v.y = -Math.abs(v.y) * 0.5; }
+      arr[n * 3] = pos.x; arr[n * 3 + 1] = pos.y; arr[n * 3 + 2] = pos.z; n++;
     }
     for (let i = n; i < this.NPTS; i++) { arr[i * 3] = pos.x; arr[i * 3 + 1] = pos.y; arr[i * 3 + 2] = pos.z; }
     this.trail.geometry.attributes.position.needsUpdate = true; this.trail.geometry.setDrawRange(0, n);
     this.trail.visible = true;
     if (hit) { this.ring.position.set(hit.x, 0.012, hit.z); this.ring.visible = true; } else this.ring.visible = false;
     if (hit2) { this.ring2.position.set(hit2.x, 0.012, hit2.z); this.ring2.visible = true; } else this.ring2.visible = false;
+    // erste Kollision rot markieren, Treffer in den Korb: Ring grün
+    this.mark = first; this.scoreIdx = score;
+    if (first) { this.hitMark.position.copy(first.p).addScaledVector(first.n, 0.01); this.hitMark.lookAt(first.p.clone().add(first.n)); this.hitMark.visible = true; } else this.hitMark.visible = false;
+    if (score >= 0) this.extras?.hoopAim?.(score);
   }
   _throw() {
     const h = this.held, it = h.item;
