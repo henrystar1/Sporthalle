@@ -108,3 +108,6 @@ Mit einem Ball in der Hand **Q** (iPad: Prellen-Button) drücken: Der Ball wird 
 - **Öffentliche Lobbys:** Beim Erstellen „öffentlich“ anhaken (oder im Lobby-Panel umschalten). Im Startmenü steht unter „Offene Lobbys“ eine Liste; Draufdrücken genügt, kein Code nötig. Das Verzeichnis läuft ohne Server über einen Verzeichnis-Peer, den der erste öffentliche Host übernimmt.
 - „Lobby erstellen“ liefert in einer bestehenden Lobby denselben Code zurück; im Menü (Esc/☰) wird während einer Lobby nur „Lobby verlassen“ angezeigt. Doppelte Spielereinträge desselben Tabs werden ersetzt.
 - **Aim-Assist:** Bälle, die in den Bereich ~1,6 m um die Korbmitte kommen, gehen garantiert durch den Korb; die Vorschau zeigt das.
+
+## Neue Spielerfiguren
+Der Avatar hat jetzt geformte Gliedmaßen (Oberschenkel/Waden/Arme mit Gelenken), T-Shirt mit Ärmeln, Shorts, Socken und realistischere Proportionen (kürzere Arme, kein „Gummi-Arm“ mehr). Beim Klimmzug/Hang hängt er mit gestreckten Beinen und Spitzfüßen, beim Handstand stehen die Hände unter den Schultern und die Beine sind gestreckt und zusammen.

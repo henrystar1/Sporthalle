@@ -49,19 +49,23 @@ export class Avatar {
     this.mats = { skin, shirt, hair, shorts };
 
     const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.frustumCulled = false; return m; };
-    const limb = (r, mat) => { const g = new THREE.CylinderGeometry(r, r * 0.9, 1, 12); return mk(g, mat); };
+    // Geformte Gliedmaßen: Lathe-Profile entlang +y (t=0 Wurzel … t=1 Ende), Radien in Metern
+    const prof = (pts, seg = 14) => { const P = [new THREE.Vector2(0.0005, -0.5), ...pts.map(([t, r]) => new THREE.Vector2(r, t - 0.5)), new THREE.Vector2(0.0005, 0.5)]; return new THREE.LatheGeometry(P, seg); };
+    const limb = (pts, mat, seg) => mk(prof(pts, seg), mat);
+    this._limb = limb; this._mk = mk;
 
-    // Maße (Meter)
-    this.L = { thigh: 0.44, shin: 0.44, upper: 0.36, fore: 0.34, hipW: 0.1, shoulderW: 0.2 };
+    // Maße (Meter) – realistische Proportionen (Arm inkl. Hand ≈ 0,67 m)
+    this.L = { thigh: 0.435, shin: 0.415, upper: 0.31, fore: 0.285, hipW: 0.095, shoulderW: 0.2 };
 
     // Rumpf (Ursprung = Boden zwischen den Füßen, +z nach hinten, Blick = -z)
-    // Brustkorb breiter als Taille (V-Form), Schulterpartie leicht gewölbt
+    // Ein geformter Oberkörper: schmale Taille, breiter Brustkorb, Schultern/Trapez laufen in den Hals
     this.torso = new THREE.Group(); this.root.add(this.torso);
-    const chest = mk(new RoundedBoxGeometry(0.36, 0.30, 0.21, 4, 0.1), shirt); chest.position.set(0, 0.10, 0);
-    const belly = mk(new RoundedBoxGeometry(0.325, 0.27, 0.195, 4, 0.09), shirt); belly.position.set(0, -0.10, 0.005);
-    const traps = mk(new THREE.CylinderGeometry(0.075, 0.12, 0.06, 14), shirt); traps.position.set(0, 0.275, 0.0);
-    this.torso.add(chest, belly, traps);
-    this.pelvis = mk(new RoundedBoxGeometry(0.335, 0.20, 0.20, 3, 0.07), shorts); this.root.add(this.pelvis);
+    const tp = [[-0.22, 0.150], [-0.17, 0.146], [-0.10, 0.138], [0.0, 0.152], [0.08, 0.172], [0.17, 0.186], [0.25, 0.178], [0.29, 0.13], [0.315, 0.062], [0.325, 0.05]];
+    const tg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.22), ...tp.map(([y, r]) => new THREE.Vector2(r, y)), new THREE.Vector2(0.0005, 0.325)], 28);
+    const body = mk(tg, shirt); body.scale.set(1.0, 1.0, 0.62); this.torso.add(body);
+    this.pelvis = new THREE.Group(); this.root.add(this.pelvis);
+    const pg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.11), new THREE.Vector2(0.12, -0.105), new THREE.Vector2(0.158, -0.04), new THREE.Vector2(0.165, 0.03), new THREE.Vector2(0.15, 0.09), new THREE.Vector2(0.0005, 0.1)], 24);
+    const pm = mk(pg, shorts); pm.scale.set(1, 1, 0.66); this.pelvis.add(pm);
     // Kopf nur für den Schatten (unsichtbar)
     const headMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.head = mk(new THREE.SphereGeometry(0.1, 12, 10), headMat); this.root.add(this.head);
@@ -81,28 +85,35 @@ export class Avatar {
     ell(0.014, 0.01, 0.012, skin, 0, -0.03, -0.092, 10);                 // Nasenspitze
     ell(0.026, 0.006, 0.008, lip, 0, -0.058, -0.083, 10);                // Mund
     const cap = mk(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, 1.75), hair); cap.scale.set(0.083, 0.113, 0.101); cap.position.set(0, 0.012, 0.012); cap.rotation.x = -0.18; H.add(cap);   // Haare
-    this.neck = mk(new THREE.CylinderGeometry(0.052, 0.06, 0.12, 12), skin); this.neck.visible = false; this.root.add(this.neck);
+    this.neck = mk(new THREE.CylinderGeometry(0.048, 0.057, 0.13, 14), skin); this.neck.visible = false; this.root.add(this.neck);
 
-    // Arme
+    // Arme: Oberarm (Haut) mit Ärmel, Unterarm, Gelenkkugeln, Hand
+    const handMesh = (s) => { const g = new THREE.Group(); const palm = mk(new RoundedBoxGeometry(0.082, 0.078, 0.03, 3, 0.013), skin); const fing = mk(new RoundedBoxGeometry(0.08, 0.052, 0.024, 3, 0.011), skin); fing.position.set(0, 0.06, -0.004); fing.rotation.x = -0.2; const th = mk(new RoundedBoxGeometry(0.024, 0.056, 0.024, 3, 0.01), skin); th.position.set(s * -0.048, 0.008, -0.01); th.rotation.z = s * 0.55; g.add(palm, fing, th); return g; };
     this.arms = [-1, 1].map((s) => ({
       side: s,
-      upper: limb(0.048, shirt), fore: limb(0.038, skin),
-      hand: (() => { const g = new THREE.Group(); const palm = mk(new RoundedBoxGeometry(0.088, 0.08, 0.032, 3, 0.014), skin); palm.position.y = 0.0; const fing = mk(new RoundedBoxGeometry(0.084, 0.055, 0.026, 3, 0.012), skin); fing.position.set(0, 0.062, -0.004); fing.rotation.x = -0.18; const th = mk(new RoundedBoxGeometry(0.026, 0.06, 0.026, 3, 0.011), skin); th.position.set(s * -0.05, 0.008, -0.01); th.rotation.z = s * 0.55; g.add(palm, fing, th); return g; })(),
-      shoulder: mk(new THREE.SphereGeometry(0.058, 12, 10), shirt),
+      upper: limb([[0, 0.050], [0.25, 0.053], [0.7, 0.043], [1, 0.037]], skin),
+      sleeve: limb([[0, 0.058], [0.5, 0.060], [1, 0.057]], shirt),
+      fore: limb([[0, 0.037], [0.25, 0.041], [0.7, 0.032], [1, 0.026]], skin),
+      elbowJ: mk(new THREE.SphereGeometry(0.037, 12, 10), skin),
+      hand: handMesh(s),
+      shoulder: mk(new THREE.SphereGeometry(0.062, 14, 12), shirt),
       elbow: V(), hand_t: V(), target: V(), blend: 0,
     }));
-    for (const a of this.arms) this.root.add(a.upper, a.fore, a.hand, a.shoulder);
+    for (const a of this.arms) this.root.add(a.upper, a.sleeve, a.fore, a.elbowJ, a.hand, a.shoulder);
 
-    // Beine
+    // Beine: Oberschenkel mit Shorts, Wade, Socken, Schuh
     this.legs = [-1, 1].map((s) => {
-      const thigh = limb(0.085, shorts), shin = limb(0.052, skin), sockM = limb(0.055, sock);
+      const thigh = limb([[0, 0.090], [0.22, 0.094], [0.6, 0.075], [1, 0.057]], skin), shortsM = limb([[0, 0.094], [0.7, 0.098], [1, 0.103]], shorts);
+      const shin = limb([[0, 0.053], [0.22, 0.056], [0.6, 0.044], [1, 0.034]], skin), sockM = limb([[0, 0.046], [0.7, 0.042], [1, 0.040]], sock);
+      const kneeJ = mk(new THREE.SphereGeometry(0.055, 12, 10), skin);
       const foot = new THREE.Group();
-      const upperShoe = mk(new RoundedBoxGeometry(0.105, 0.075, 0.28, 3, 0.03), shoe); upperShoe.position.set(0, 0.06, -0.04);
-      const soleM = mk(new RoundedBoxGeometry(0.11, 0.03, 0.30, 2, 0.012), sole); soleM.position.set(0, 0.015, -0.04);
-      const stripe = mk(new THREE.BoxGeometry(0.108, 0.018, 0.12), accent); stripe.position.set(0, 0.07, -0.02);
-      foot.add(upperShoe, soleM, stripe);
-      this.root.add(thigh, shin, sockM, foot);
-      return { side: s, thigh, shin, sock: sockM, foot, knee: V(), ankle: V(), toe: V() };
+      const upperShoe = mk(new RoundedBoxGeometry(0.098, 0.07, 0.27, 3, 0.03), shoe); upperShoe.position.set(0, 0.058, -0.045);
+      const toeCap = mk(new THREE.SphereGeometry(0.05, 12, 8), shoe); toeCap.scale.set(1, 0.7, 1.15); toeCap.position.set(0, 0.04, -0.15);
+      const soleM = mk(new RoundedBoxGeometry(0.104, 0.028, 0.295, 2, 0.012), sole); soleM.position.set(0, 0.014, -0.045);
+      const stripe = mk(new THREE.BoxGeometry(0.102, 0.016, 0.11), accent); stripe.position.set(0, 0.066, -0.03);
+      foot.add(upperShoe, toeCap, soleM, stripe);
+      this.root.add(thigh, shortsM, shin, sockM, kneeJ, foot);
+      return { side: s, thigh, shorts: shortsM, shin, sock: sockM, kneeJ, foot, knee: V(), ankle: V(), toe: V() };
     });
 
     this.phase = 0; this.lastSpeed = 0;
@@ -123,22 +134,33 @@ export class Avatar {
     this.phase += dt * freq * Math.PI * 2;
     this.lastSpeed += (speed - this.lastSpeed) * Math.min(1, dt * 8);
     const sp = this.lastSpeed;
-    const hipY = 0.93 + dip - (pose?.crouch || 0) - airborne * 0.06;
-    const lean = (pose?.lean ?? 0) + Math.min(sp, 6) * 0.018;
-    const bob = Math.abs(Math.sin(this.phase)) * Math.min(sp, 6) * 0.012;
+
+    // Hängen/Handstand erkennen: Beine gestreckt, Spitzfuß
+    this.root.updateWorldMatrix(true, false);
+    const upY = this.root.matrixWorld.elements[5];   // y-Komponente der lokalen y-Achse in Weltkoordinaten
+    const hl = hands.left, hr = hands.right;
+    const shYn = 0.93 + 0.5;
+    const overhead = !!(hl && hr && hl.weight > 0.5 && hr.weight > 0.5 && hl.pos.y > shYn + 0.25 && hr.pos.y > shYn + 0.25);
+    const stretch = overhead || upY < -0.5;   // Klimmzug/Hang oder Handstand
+    this.stretchK = (this.stretchK || 0) + ((stretch ? 1 : 0) - (this.stretchK || 0)) * Math.min(1, dt * 10);
+    const sk = this.stretchK;
 
     // ---- Oberkörper
-    const chest = V(0, hipY + 0.40 + bob, -0.12 * 0 + 0.0);
-    this.pelvis.position.set(0, hipY - 0.02 + bob, 0.03);
+    const hipY = 0.93 + dip - (pose?.crouch || 0) - airborne * 0.06 * (1 - sk);
+    const lean = (pose?.lean ?? 0) + Math.min(sp, 6) * 0.018;
+    const bob = Math.abs(Math.sin(this.phase)) * Math.min(sp, 6) * 0.012;
+    this.pelvis.position.set(0, hipY + 0.02 + bob, 0.03);
+    this.pelvis.rotation.y = Math.sin(this.phase) * Math.min(sp, 6) * 0.025;
     this.torso.position.set(0, hipY + 0.31 + bob, 0.02 - lean * 0.2);
-    this.torso.rotation.x = -lean * 1.0;
-    this.neck.position.set(0, hipY + 0.585 + bob, 0.0 - lean * 0.45);
-    this.head.position.set(0, hipY + 0.72 + bob, -0.02 - lean * 0.5);
+    this.torso.rotation.set(-lean * 1.0, -Math.sin(this.phase) * Math.min(sp, 6) * 0.04, 0);
+    this.neck.position.set(0, hipY + 0.60 + bob, 0.0 - lean * 0.45);
+    this.head.position.set(0, hipY + 0.73 + bob, -0.02 - lean * 0.5);
     this.headVis.position.copy(this.head.position); this.headVis.rotation.x = -lookPitch * 0.5; this.headVis.position.y += 0.005;
 
     // ---- Beine
     const stride = Math.min(0.5, 0.1 + sp * 0.075);
     const lift = Math.min(0.30, 0.04 + sp * 0.035);
+    const legLen = (L.thigh + L.shin) * 0.996;
     for (const lg of this.legs) {
       const ph = this.phase + (lg.side > 0 ? Math.PI : 0);
       const fwd = Math.sin(ph) * stride, up = Math.max(0, Math.cos(ph)) * lift * (sp > 0.2 ? 1 : 0);
@@ -146,27 +168,36 @@ export class Avatar {
       if (sp > 0.15) { ankle.x += moveDir.x * fwd; ankle.z += moveDir.z * fwd; ankle.y += up; }
       if (pose?.footOverride) pose.footOverride(lg, ankle);
       // Sprung: Beine anziehen
-      ankle.y += airborne * 0.22; ankle.z -= airborne * 0.12;
+      const air = airborne * (1 - sk);
+      ankle.y += air * 0.22; ankle.z -= air * 0.12;
+      // Hang/Handstand: Beine gestreckt, leicht hinter dem Körper, Füße zusammen
+      if (sk > 0.001) {
+        const hang = V(lg.side * 0.05, hipY - legLen, 0.07);
+        ankle.lerp(hang, sk);
+      }
       lg.ankle.copy(ankle);
       const hip = V(lg.side * L.hipW, hipY, 0.0);
       solveTwoBone(hip, ankle, L.thigh, L.shin, V(0, 0.15, -1), lg.knee);
-      orientBetween(lg.thigh, hip, lg.knee);
-      orientBetween(lg.shin, lg.knee, ankle); lg.shin.scale.x = lg.shin.scale.z = 1;
-      orientBetween(lg.sock, lg.knee.clone().lerp(ankle, 0.35), ankle); lg.sock.scale.x = lg.sock.scale.z = 1.0;
+      const hemP = hip.clone().lerp(lg.knee, 0.5);
+      orientBetween(lg.thigh, hip, lg.knee); orientBetween(lg.shorts, hip, hemP);
+      orientBetween(lg.shin, lg.knee, ankle);
+      orientBetween(lg.sock, lg.knee.clone().lerp(ankle, 0.5), ankle);
+      lg.kneeJ.position.copy(lg.knee);
       // Fuß zeigt in Laufrichtung des Körpers (-z), kippt beim Abheben
       lg.foot.position.set(ankle.x, ankle.y - 0.085, ankle.z);
-      const toeUp = (sp > 0.15 ? Math.sin(ph + Math.PI / 2) * 0.35 * Math.min(1, sp / 3) : 0) + airborne * -0.35 + (pose?.toe || 0);
+      const toeUp = (sp > 0.15 ? Math.sin(ph + Math.PI / 2) * 0.35 * Math.min(1, sp / 3) : 0) + air * -0.35 + (pose?.toe || 0) - sk * 0.9;
       lg.foot.rotation.set(toeUp, 0, 0);
     }
 
     // ---- Arme
     const shY = hipY + 0.50 + bob;
+    const maxReach = L.upper + L.fore;
     for (const a of this.arms) {
       const key = a.side < 0 ? 'left' : 'right';
-      const shoulder = V(a.side * 0.215, shY - lean * 0.1, 0.0 - lean * 0.2);
-      // Ruhehaltung: leicht angewinkelt nach vorn, Schwingen beim Laufen
+      const shoulder = V(a.side * 0.2, shY - lean * 0.1, 0.0 - lean * 0.2);
+      // Ruhehaltung: locker neben dem Körper, Schwingen beim Laufen
       const swing = Math.sin(this.phase + (a.side < 0 ? Math.PI : 0) + Math.PI) * Math.min(0.5, 0.05 + sp * 0.07);
-      const idle = V(a.side * 0.245, shY - 0.46 + Math.max(0, -lookPitch) * 0.12, -0.12 + moveDir.z * swing - (sp > 4 ? 0.12 : 0));
+      const idle = V(a.side * 0.235, shY - 0.53 + Math.max(0, -lookPitch) * 0.1, -0.03 + moveDir.z * swing - (sp > 4 ? 0.12 : 0));
       if (sp > 4) idle.y += 0.12;      // beim Rennen Arme anwinkeln
       let target = idle;
       const h = hands[key];
@@ -174,14 +205,19 @@ export class Avatar {
       if (h && a.blend > 0.001) target = idle.clone().lerp(h.pos, a.blend);
       a.target.copy(target);
       const pole = V(a.side * 0.9, -0.6, 0.55);
-      if (h && a.blend > 0.5 && h.pole) pole.copy(h.pole);
+      if (h && a.blend > 0.5) { if (h.pole) pole.copy(h.pole); else if (overhead) pole.set(a.side * 0.8, -1, 0.35); }
       solveTwoBone(shoulder, target, L.upper, L.fore, pole, a.elbow);
+      // Hand sitzt am erreichbaren Ende des Unterarms (Arme werden nie länger)
+      const toT = target.clone().sub(a.elbow); const tl = toT.length() || 1; const end = V();
+      if (tl <= L.fore * 1.001) end.copy(target); else end.copy(a.elbow).addScaledVector(toT, L.fore / tl);
       orientBetween(a.upper, shoulder, a.elbow);
-      orientBetween(a.fore, a.elbow, target);
-      a.shoulder.position.copy(shoulder); a.shoulder.scale.setScalar(1.0);
-      a.hand.position.copy(target);
-      // Handausrichtung: Handfläche zeigt zum Griffpunkt entlang des Unterarms
-      const fdir = target.clone().sub(a.elbow).normalize();
+      orientBetween(a.sleeve, shoulder, shoulder.clone().lerp(a.elbow, 0.5));
+      orientBetween(a.fore, a.elbow, end);
+      a.elbowJ.position.copy(a.elbow);
+      a.shoulder.position.copy(shoulder);
+      a.hand.position.copy(end);
+      // Handausrichtung entlang des Unterarms
+      const fdir = end.clone().sub(a.elbow).normalize();
       a.hand.quaternion.setFromUnitVectors(UP, fdir);
       if (h && h.grip) a.hand.rotateY(h.grip);
       a.hand.position.addScaledVector(fdir, 0.035);

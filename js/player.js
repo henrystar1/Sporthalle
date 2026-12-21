@@ -326,7 +326,7 @@ export class Player {
       h.s = clamp(h.s + ax.x * Math.sign(d.dot(r)) * dt * 0.9, 0.15, len - 0.15);
       const P0 = hg.a.clone().addScaledVector(d, h.s);
       b.position.x = P0.x + n.x * h.side * 0.22; b.position.z = P0.z + n.z * h.side * 0.22;
-      this.feetY = Math.max(0, hg.y - 2.12 + 0.55 * h.pull + Math.sin(h.phase * 2.2) * 0.012 * (1 - h.pull));
+      this.feetY = Math.max(0, hg.y - 2.07 + 0.5 * h.pull + Math.sin(h.phase * 2.2) * 0.012 * (1 - h.pull));
       this._faceYaw(-n.x * h.side, -n.z * h.side, dt);
       const w = 1, alt = Math.abs(ax.x) > 0.1 ? Math.sin(h.phase * 6) * 0.04 : 0;
       handsPos = { left: { pos: P0.clone().addScaledVector(r, -0.22).setY(hg.y + alt), weight: w, grip: 1 }, right: { pos: P0.clone().addScaledVector(r, 0.22).setY(hg.y - alt), weight: w, grip: 1 } };
@@ -427,10 +427,11 @@ export class Player {
       case 'handstand': {
         const up = smooth(u / 0.24), down = smooth((u - 0.76) / 0.24), r = up - down;
         const wob = Math.sin(gy.t * 2.4) * 0.05 * smooth((u - 0.25) / 0.1) * (1 - smooth((u - 0.7) / 0.06));
-        out.rx = -Math.PI * r + wob; out.drop = -0.24 * r; out.pitchAdd = 0.38 * r; out.crouch = 0.15 * (1 - r);
+        out.rx = -Math.PI * r + wob; out.drop = -0.21 * r; out.pitchAdd = 0.38 * r; out.crouch = 0.15 * (1 - r);
         out.airborne = 0;
         const shift = 0.55 * r;
-        out.hands = { left: { pos: add(S, gy.f, shift + 0.6).setY(floorY).addScaledVector(gy.r, -0.2), weight: bump(u, 0.05, 0.9, 0.1) }, right: { pos: add(S, gy.f, shift + 0.6).setY(floorY).addScaledVector(gy.r, 0.2), weight: bump(u, 0.05, 0.9, 0.1) } };
+        const hx = add(S, gy.f, 0.58).setY(floorY);   // Hände bleiben am Boden stehen, Schultern wandern darüber
+        out.hands = { left: { pos: hx.clone().addScaledVector(gy.r, -0.2), weight: bump(u, 0.05, 0.9, 0.1) }, right: { pos: hx.clone().addScaledVector(gy.r, 0.2), weight: bump(u, 0.05, 0.9, 0.1) } };
         break;
       }
       case 'salto': {
