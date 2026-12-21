@@ -208,6 +208,18 @@ export class Player {
     this.avatar.setThirdPerson(true);
   }
 
+  /** Dunking: Absprung vor dem Korb, Ball von oben durch den Ring (Ablauf & Ballübergabe steuert Interaction) */
+  startDunk(h) {
+    if (this.gym) return false;
+    const px = this.body.position.x, pz = this.body.position.z, dx = h.x - px, dz = h.z - pz, d = Math.hypot(dx, dz) || 1;
+    const f = new THREE.Vector3(dx / d, 0, dz / d), r = new THREE.Vector3(-f.z, 0, f.x);
+    this.yaw = Math.atan2(-f.x, -f.z);
+    this.gym = { type: 'dunk', t: 0, dur: 1.55, f, r, hoop: h, A: new THREE.Vector3(h.x - f.x * 0.55, 0, h.z - f.z * 0.55), start: new THREE.Vector3(px, this.feetY, pz), jumped: true, physics: false, ballPos: null, dropped: false };
+    this.vel.set(0, 0); this.vy = 0; this.grounded = false; this.dipV += 0.8; this.sound.jump(this._feetPos(), false);
+    if (!this.camFree) { this.scene.attach(this.camera); this.camFree = true; }
+    this.avatar.setThirdPerson(true); return true;
+  }
+
   // -------------------------------------------------------------- Seitenansicht beim Turnen
   _sideCamera(dt) {
     if (!this.camFree) return;
@@ -324,6 +336,13 @@ export class Player {
     let target = null;
     const S = gy.start;
     switch (gy.type) {
+      case 'dunk': {
+        const k = smooth((u - 0.05) / 0.45), j = clamp((u - 0.08) / 0.84, 0, 1);
+        target = new THREE.Vector3(S.x + (gy.A.x - S.x) * k, S.y, S.z + (gy.A.z - S.z) * k);
+        this.feetY = S.y + 1.15 * 4 * j * (1 - j);
+        if (u > 0.5 && !gy.hang) { gy.hang = true; }
+        break;
+      }
       case 'roll': { const s = 1.5 * smooth((u - 0.2) / 0.65); target = S.clone().addScaledVector(gy.f, s); break; }
       case 'cartwheel': { const s = 2.4 * smooth((u - 0.1) / 0.8); target = S.clone().addScaledVector(gy.r, s); break; }
       case 'handstand': { const s = 0.55 * (smooth(u / 0.24) - smooth((u - 0.76) / 0.24)); target = S.clone().addScaledVector(gy.f, s); break; }
@@ -335,6 +354,7 @@ export class Player {
       }
     }
     if (target) { b.velocity.x = (target.x - b.position.x) / dt; b.velocity.z = (target.z - b.position.z) / dt; }
+    if (gy.t >= gy.dur && gy.type === 'dunk') { this.feetY = gy.start.y; this.grounded = true; this.vy = 0; this.dipV -= 1.2; this.sound.land(this._feetPos(), 3, false); }
     if (gy.t >= gy.dur && (gy.type !== 'salto' || this.grounded)) { this.gym = null; this.vel.set(b.velocity.x * 0.3, b.velocity.z * 0.3); b.velocity.x *= 0.3; b.velocity.z *= 0.3; this.camOffset -= 0.0; if (gy.type === 'salto') this.sound.matLand(this._feetPos(), 4); }
   }
 
@@ -345,6 +365,15 @@ export class Player {
     const hp = (x, z) => new THREE.Vector3(x, floorY, z);
     const add = (v, d, k) => v.clone().addScaledVector(d, k);
     switch (gy.type) {
+      case 'dunk': {
+        const hh = gy.hoop, ringTop = new THREE.Vector3(hh.x, hh.y + 0.3, hh.z), feet = new THREE.Vector3(this.body.position.x, this.feetY, this.body.position.z);
+        const chest = feet.clone().add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(gy.f, 0.3), k = smooth((u - 0.12) / 0.38);
+        const mid = chest.lerp(ringTop, k); gy.ballPos = mid.clone();
+        out.crouch = 0.35 * bump(u, 0.0, 0.08, 0.06); out.airborne = u > 0.08 && u < 0.92 ? 1 : 0; out.lean = 0.12 * Math.sin(Math.PI * clamp(u, 0, 1)); out.tuck = 0.25 * bump(u, 0.12, 0.35, 0.1);
+        const w = Math.min(smooth(u / 0.1), 1 - smooth((u - 0.6) / 0.12));
+        out.hands = { left: { pos: mid.clone().addScaledVector(gy.r, -0.13), weight: w }, right: { pos: mid.clone().addScaledVector(gy.r, 0.13), weight: w } };
+        break;
+      }
       case 'roll': {
         const a = bump(u, 0.0, 0.2, 0.1);                 // Hocke
         const r = smooth((u - 0.22) / 0.58);              // Rotation

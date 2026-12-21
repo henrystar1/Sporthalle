@@ -112,7 +112,9 @@ export class Interaction {
     if (inp.catchPressed || (inp.actionDown && !this.held && this._flyingBallNear())) this.catchUntil = 0.5;
     if (this.catchUntil > 0) this.catchUntil -= dt;
     if (!this.held && this.catchUntil > 0) this._tryCatch();
-    if (this.player.gym || this.player.busy) { if (this.held) this.release(); }
+    if (!this.player.gym && !this.player.busy && this.held?.mode === 'ball' && this.held.charge >= 0.9 && inp.jumpPressed && this.player.startDunk) { const hp = this._dunkHoop(); if (hp) this.player.startDunk(hp); }
+    if (this.player.gym?.type === 'dunk' && this.held?.mode === 'ball') this._dunkBall();
+    else if (this.player.gym || this.player.busy) { if (this.held) this.release(); }
     else if (this.held) this._updateHeld(dt); else this._updateFree(dt);
     this._updateAnims(dt);
     // Tor
@@ -423,6 +425,27 @@ export class Interaction {
     if (inp.actionUp || (!inp.actionHeld && !inp.isTouch) || inp.dropPressed || d > PLAYER.reach + 1.8) this.release();
   }
 
+  // ------------------------------------------------------------------ Dunking
+  _dunkHoop() {
+    const px = this.player.body.position.x, pz = this.player.body.position.z, fx = this.camDir.x, fz = this.camDir.z, fl = Math.hypot(fx, fz) || 1;
+    let best = null, bd = 1e9;
+    for (const h of this.extras?.hoops || []) {
+      const dx = h.x - px, dz = h.z - pz, d = Math.hypot(dx, dz); if (d < 1.2 || d > 4.8 || (dx * fx + dz * fz) / (d * fl) < 0.6 || this.player.feetY > 0.6) continue;
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  }
+  _dunkBall() {
+    const gy = this.player.gym, h = this.held, it = h.item, b = it.body, u = gy.t / gy.dur;
+    h.charge = 1; this.aiming = false;
+    if (gy.ballPos) b.position.set(gy.ballPos.x, gy.ballPos.y, gy.ballPos.z); b.velocity.set(0, 0, 0); b.quaternion.set(0, 0, 0, 1);
+    if (u >= 0.56 && !gy.dropped) {
+      gy.dropped = true; const hh = gy.hoop; b.position.set(hh.x, hh.y + 0.24, hh.z);
+      this.release({ v: new CANNON.Vec3(0, -3.5, 0), w: new CANNON.Vec3(0, 0, 0) });
+      it.thrower = this.pid; it.live = true; this.onThrow?.(it); this.sound.throwBall(b.position);
+    }
+  }
+
   // ------------------------------------------------------------------ Ball halten, zielen, werfen
   _handPos(aimK) {
     const idle = new V3().copy(this.camPos).addScaledVector(this.camRight, 0.24).addScaledVector(this.camDir, 0.5).addScaledVector(this.camUp, -0.34);
@@ -461,11 +484,11 @@ export class Interaction {
     const { origin, vel } = this._launch(it, charge);
     const r = BALLS[it.ballType].r, rest = BALLS[it.ballType].rest;
     const pos = origin.clone(), v = vel.clone(), prev = new V3(); const arr = this.trail.geometry.attributes.position.array;
-    let n = 0, bounces = 0, hit = null, hit2 = null, t = 0, first = null, score = -1; const h = 1 / 40;
+    let n = 0, bounces = 0, hit = null, hit2 = null, t = 0, first = null, score = -1, assisted = false; const h = 1 / 40;
     const from = new CANNON.Vec3(), to = new CANNON.Vec3(), res = new CANNON.RaycastResult(), hoops = this.extras?.hoops || [];
     const note = (p, nrm) => { if (!first) first = { p: p.clone(), n: nrm.clone() }; };
     while (n < this.NPTS && t < 4) {
-      prev.copy(pos); v.y -= 9.82 * h; v.multiplyScalar(Math.pow(0.98, h)); pos.addScaledVector(v, h); t += h;
+      prev.copy(pos); if (this.extras?.assist?.(pos, v, h)) assisted = true; v.y -= 9.82 * h; v.multiplyScalar(Math.pow(0.98, h)); pos.addScaledVector(v, h); t += h;
       if (score < 0) for (let k = 0; k < hoops.length; k++) { const q = hoops[k]; if (prev.y > q.y && pos.y <= q.y && Math.hypot(pos.x - q.x, pos.z - q.z) < 0.15) score = k; }
       // Kollision mit Brett, Wänden, Matten, Kästen … (Strahl über den Schritt)
       const sp = v.length() || 1, ex = pos.x + v.x / sp * r, ey = pos.y + v.y / sp * r, ez = pos.z + v.z / sp * r;
@@ -493,7 +516,7 @@ export class Interaction {
     if (hit) { this.ring.position.set(hit.x, 0.012, hit.z); this.ring.visible = true; } else this.ring.visible = false;
     if (hit2) { this.ring2.position.set(hit2.x, 0.012, hit2.z); this.ring2.visible = true; } else this.ring2.visible = false;
     // erste Kollision rot markieren, Treffer in den Korb: Ring grün
-    this.mark = first; this.scoreIdx = score;
+    this.mark = first; this.scoreIdx = score; this.assisted = assisted; this.trail.material.color.set(assisted ? 0x7dffa0 : 0xffffff);
     if (first) { this.hitMark.position.copy(first.p).addScaledVector(first.n, 0.01); this.hitMark.lookAt(first.p.clone().add(first.n)); this.hitMark.visible = true; } else this.hitMark.visible = false;
     if (score >= 0) this.extras?.hoopAim?.(score);
   }

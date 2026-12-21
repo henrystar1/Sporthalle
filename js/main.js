@@ -103,6 +103,7 @@ function drawTrail(tr) {
   const on = !!tr?.pts; trailLine.visible = trailRing.visible = on; trailMark.visible = on && !!tr.mk; if (!on) return;
   if (tr.mk) { trailMark.position.set(tr.mk[0] + tr.mk[3] * 0.01, tr.mk[1] + tr.mk[4] * 0.01, tr.mk[2] + tr.mk[5] * 0.01); trailMark.lookAt(tr.mk[0] + tr.mk[3], tr.mk[1] + tr.mk[4], tr.mk[2] + tr.mk[5]); }
   if (tr.sc >= 0) extras.hoopAim(tr.sc);
+  trailLine.material.color.set(tr.as ? 0x7dffa0 : 0xffffff);
   const a = trailLine.geometry.attributes.position; for (let i = 0; i < 30; i++) a.setXYZ(i, tr.pts[i * 3] ?? 0, tr.pts[i * 3 + 1] ?? 0, tr.pts[i * 3 + 2] ?? 0); a.needsUpdate = true;
   trailRing.position.set(tr.ring[0], tr.ring[1] + 0.02, tr.ring[2]);
 }

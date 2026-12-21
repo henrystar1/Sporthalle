@@ -596,10 +596,25 @@ export class Extras {
       if (d > NET_L) { const k = (d - NET_L) * 900, nx = (A.x - p.x) / d, nz = (A.z - p.z) / d; it.body.applyForce(V(nx * k, 0, nz * k), V(0, 0, 0)); }
     }
   }
+  /** Unmerkbarer Aim-Assist: lenkt einen Ball in Korbnähe sanft zur Ringmitte (v wird direkt verändert). Gibt true zurück, wenn gelenkt wurde. */
+  assist(pos, v, dt) {
+    let used = false;
+    for (const h of this.hoops) {
+      const dx = h.x - pos.x, dz = h.z - pos.z, hd = Math.hypot(dx, dz);
+      if (hd > 3.4 || hd < 0.06 || pos.y < 1.7 || (v.x * dx + v.z * dz) / hd < 1) continue;
+      const g = 9.82, dyh = h.y - pos.y, disc = v.y * v.y - 2 * g * dyh; if (disc < 0) continue;
+      const t = (v.y + Math.sqrt(disc)) / g; if (t < 0.04 || t > 2) continue;
+      const ex = h.x - (pos.x + v.x * t), ez = h.z - (pos.z + v.z * t), e = Math.hypot(ex, ez); if (e > 0.75 || e < 0.01) continue;
+      const k = Math.min(1, 5 * dt) * (1 - 0.5 * e / 0.75);
+      v.x += ex / t * k; v.z += ez / t * k; used = true;
+    }
+    return used;
+  }
   hoopAim(i) { const h = this.hoops[i]; if (h) h.aim = 0.12; }
   hoopHit(i) { const h = this.hoops[i]; if (h) { h.wob = 1; h.green = 1.8; } }
   update(dt) {
     this.time += dt;
+    for (const it of this.equip.items) { if (it.kind === 'ball' && it.live && !it.held && it.body.type === 1) { const v = it.body.velocity; if (v.x * v.x + v.y * v.y + v.z * v.z > 9) this.assist(it.body.position, v, dt); } }
     for (const h of this.hoops) {
       if (h.green > 0) h.green -= dt; if (h.aim > 0) h.aim -= dt;
       const on = h.green > 0 || h.aim > 0;
