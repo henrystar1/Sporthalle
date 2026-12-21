@@ -7,7 +7,7 @@ import { Interaction } from './interaction.js';
 
 const { CANNON } = P;
 export const NET_VERSION = 1;
-const TICK = 0.05;
+const TICK = 1 / 30;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const EDGE = ['actionDown', 'actionUp', 'dropPressed', 'unrollPressed', 'doorPressed', 'buildPressed', 'fixPressed', 'loosenPressed', 'catchPressed'];
@@ -45,17 +45,25 @@ class RemoteAvatar {
     this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
     this.tag.scale.set(0.9, 0.225, 1); this.tag.position.y = 2.15; this.tag.renderOrder = 5; this.rig.add(this.tag);
   }
-  setPose(p) { this.pose = p; if (!this.cur) this.cur = JSON.parse(JSON.stringify(p)); }
+  setPose(p) {
+    if (!p || p === this.pose) return; this.pose = p; this.buf ||= [];
+    const now = performance.now(); this.buf.push({ t: now, p }); if (this.buf.length > 10) this.buf.shift();
+    if (!this.cur) this.cur = JSON.parse(JSON.stringify(p));
+  }
   update(dt) {
     const p = this.pose, c = this.cur; if (!p) return;
-    const k = Math.min(1, dt * 14);
-    for (let i = 0; i < 3; i++) c.p[i] += (p.p[i] - c.p[i]) * k;
-    c.ry += wrap(p.ry - c.ry) * k; c.by += wrap(p.by - c.by) * k;
-    for (const key of ['rx', 'rz', 'sp', 'air', 'dip', 'pit', 'cr', 'ln']) c[key] += (p[key] - c[key]) * k;
-    c.md = p.md; c.spr = p.spr;
+    // Snapshot-Interpolation: ~100 ms hinter der Echtzeit, dadurch gleichmäßige Bewegung statt Ruckeln
+    const T = performance.now() - 100, B = this.buf; let a = B[0], b = B[0], f = 0;
+    for (let i = B.length - 1; i >= 0; i--) { if (B[i].t <= T) { a = B[i]; b = B[i + 1] || B[i]; break; } a = B[i]; b = B[i]; }
+    if (b !== a) f = Math.min(1, Math.max(0, (T - a.t) / Math.max(1, b.t - a.t)));
+    const A = a.p, Bp = b.p, L = (x, y) => x + (y - x) * f;
+    for (let i = 0; i < 3; i++) c.p[i] = L(A.p[i], Bp.p[i]);
+    if (Math.hypot(A.p[0] - Bp.p[0], A.p[2] - Bp.p[2]) > 4) for (let i = 0; i < 3; i++) c.p[i] = Bp.p[i];   // Teleport
+    c.ry = A.ry + wrap(Bp.ry - A.ry) * f; c.by = A.by + wrap(Bp.by - A.by) * f;
+    for (const key of ['rx', 'rz', 'sp', 'air', 'dip', 'pit', 'cr', 'ln']) c[key] = L(A[key], Bp[key]);
+    c.md = Bp.md; c.spr = Bp.spr;
     this.rig.visible = !p.ed; this.ed = !!p.ed;
     this.rig.position.set(c.p[0], c.p[1], c.p[2]); this.rig.rotation.y = c.ry;
-    if (this.hit) { this.hit.position.set(c.p[0], c.p[1] - 0.2, c.p[2]); this.hit.collisionFilterMask = this.ed ? 0 : P.GROUP.PLAYER; }
     this.pivot.rotation.set(c.rx, 0, c.rz); this.avatarYaw.rotation.y = c.by - c.ry;
     this.rig.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.avatar.root.matrixWorld).invert();
@@ -64,7 +72,7 @@ class RemoteAvatar {
     const md = new THREE.Vector3(c.md[0], 0, c.md[1]);
     this.avatar.update(dt, { speed: c.sp, moveDir: md, airborne: c.air, dip: c.dip, hands: { left: hand(hh[0]), right: hand(hh[1]) }, lookPitch: c.pit, pose: { crouch: c.cr, lean: c.ln }, sprint: !!c.spr });
   }
-  dispose() { this.scene.remove(this.rig); if (this.hit) this.world.removeBody(this.hit); }
+  dispose() { this.scene.remove(this.rig); }
 }
 
 class NetInput { // Eingabe eines entfernten Spielers (Host-seitig)
@@ -247,7 +255,7 @@ export class Net {
   _makeRemote(rec) {
     const proxy = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0 });
     for (const y of [0.35, 0.9, 1.4]) proxy.addShape(new CANNON.Sphere(0.3), new CANNON.Vec3(0, y, 0));
-    proxy.collisionResponse = true; proxy.collisionFilterGroup = 16; proxy.collisionFilterMask = P.GROUP.DYN | P.GROUP.PLAYER | P.GROUP.BALL;   // Mitspieler sind fest (Hitbox)
+    proxy.collisionResponse = true; proxy.collisionFilterGroup = 16; proxy.collisionFilterMask = P.GROUP.DYN | P.GROUP.BALL;   // Mitspieler sind fest (Hitbox)
     proxy.userData = { playerId: rec.id }; this.world.addBody(proxy);
     const input = new NetInput(), cam = new THREE.Object3D();
     const dummy = { body: proxy, yaw: 0, pitch: 0, feetY: 0, grounded: true, gym: null, busy: false, onSoft: false, speedScale: 1, extras: this.extras };
@@ -266,11 +274,6 @@ export class Net {
   _ensureAvatar(rec) {
     if (this.avatars.has(rec.id)) return this.avatars.get(rec.id);
     const a = new RemoteAvatar(this.scene, rec.name, this.game?.teamColor(rec.team)); this.avatars.set(rec.id, a);
-    if (this.isClient) {   // Hitbox auch beim Client: Mitspieler sind fest für den eigenen Körper
-      const hit = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0 });
-      for (const y of [0.35, 0.9, 1.4]) hit.addShape(new CANNON.Sphere(0.3), new CANNON.Vec3(0, y, 0));
-      hit.collisionFilterGroup = 16; hit.collisionFilterMask = P.GROUP.PLAYER; hit.userData = { avatarHit: rec.id }; this.world.addBody(hit); a.hit = hit; a.world = this.world;
-    }
     return a;
   }
   requestSpawn(m) { if (this.isClient) this.conn.send({ t: 'spawn', ...m }); else this.onSpawn?.(0, m); }
@@ -340,7 +343,24 @@ export class Net {
   update(dt) {
     if (!this.online && !this.hasBots) return;
     if (this.isClient) this._clientUpdate(dt); else this._hostUpdate(dt);
-    for (const [id, a] of this.avatars) a.update(dt);
+    this._separate(dt);
+    const cp = this.player.body.position;
+    for (const [id, a] of this.avatars) {   // weit entfernte Avatare nur mit reduzierter Rate animieren (spart CPU bei vielen Spielern)
+      const c = a.cur; if (!c) { a.update(dt); continue; }
+      const far = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z) > 16; a._acc = (a._acc || 0) + dt;
+      if (!far || a._acc >= 0.05) { a.update(a._acc); a._acc = 0; }
+    }
+  }
+  /** Weiche Körpertrennung: Mitspieler sind fest, ohne dass die Physik den eigenen Körper ruckeln lässt */
+  _separate(dt) {
+    const p = this.player; if (p.editor || p.gym) return; const b = p.body, R = 0.62;
+    for (const [id, a] of this.avatars) {
+      const c = a.cur; if (!c || a.ed || Math.abs(c.p[1] - p.feetY) > 1.5) continue;
+      const dx = b.position.x - c.p[0], dz = b.position.z - c.p[2], d = Math.hypot(dx, dz); if (d >= R) continue;
+      const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0, push = (R - d) * 0.5;
+      b.position.x += nx * push; b.position.z += nz * push;
+      const vn = p.vel.x * nx + p.vel.y * nz; if (vn < 0) { p.vel.x -= vn * nx; p.vel.y -= vn * nz; }   // Geschwindigkeit in den Mitspieler hinein entfernen
+    }
   }
   _myPose(withHands) {
     const p = this.player, b = p.body, pose = p.poseOut; if (!pose) return null;
@@ -374,7 +394,7 @@ export class Net {
     for (const [id, rec] of this.players) {
       const r = rec.remote; if (!r || !r.pose || !r.camv) continue;
       const p = r.pose, c = r.camv;
-            const noBall = (r.inter.held && r.inter.held.mode === 'ball') || performance.now() - (r.inter.throwAt || 0) < 400; r.proxy.collisionFilterMask = p.ed ? 0 : (P.GROUP.DYN | P.GROUP.PLAYER | (noBall ? 0 : P.GROUP.BALL)); r.proxy.position.set(p.p[0], p.p[1] - 0.2, p.p[2]); r.dummy.yaw = p.ry; r.dummy.pitch = p.pit; r.dummy.feetY = p.p[1] - 1.65;
+            const noBall = (r.inter.held && r.inter.held.mode === 'ball') || performance.now() - (r.inter.throwAt || 0) < 400; r.proxy.collisionFilterMask = p.ed ? 0 : (P.GROUP.DYN | (noBall ? 0 : P.GROUP.BALL)); r.proxy.position.set(p.p[0], p.p[1] - 0.2, p.p[2]); r.dummy.yaw = p.ry; r.dummy.pitch = p.pit; r.dummy.feetY = p.p[1] - 1.65;
       r.cam.position.set(c[0], c[1], c[2]);
       const target = new THREE.Vector3(c[0] + c[3], c[1] + c[4], c[2] + c[5]);
       r.cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(target, r.cam.position, new THREE.Vector3(0, 1, 0)));
