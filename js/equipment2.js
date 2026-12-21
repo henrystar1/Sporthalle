@@ -604,10 +604,13 @@ export class Extras {
       if (hd > 4.2 || hd < 0.06 || pos.y < 1.7 || (v.x * dx + v.z * dz) / hd < 1) continue;
       const g = 9.82, dyh = h.y - pos.y, disc = v.y * v.y - 2 * g * dyh; if (disc < 0) continue;
       const t = (v.y + Math.sqrt(disc)) / g; if (t < 0.04 || t > 2) continue;
-      const ex = h.x - (pos.x + v.x * t), ez = h.z - (pos.z + v.z * t), e = Math.hypot(ex, ez); if (e > 1.3 || e < 0.01) continue;
-      const k = Math.min(1, 7 * dt) * (1 - 0.4 * e / 1.3);
+      const ex = h.x - (pos.x + v.x * t), ez = h.z - (pos.z + v.z * t), e = Math.hypot(ex, ez); if (e > 2.0 || e < 0.004) continue;
+      // Innerhalb ~1.6 m um die Korbmitte wird der Ball garantiert in die Mitte gelenkt (konvergiert vor dem Ring)
+      const k = e <= 1.6 ? Math.min(1, (t < 0.7 ? 36 : 14) * dt) : Math.min(1, 7 * dt) * (1 - 0.4 * (e - 1.6) / 0.4);
       v.x += ex / t * k; v.z += ez / t * k; used = true;
-      if (hd < 1.7 && pos.y > h.y + 0.02 && v.y > -3.4) v.y -= 7 * dt * (1 - 0.4 * e / 1.3);   // flache Anflüge etwas steiler machen (sonst Ringkante)
+      if (e <= 1.6 && hd < 1.3 && pos.y > h.y && pos.y < h.y + 0.6 && v.y < 0) {   // Magnet in den letzten 60 cm über dem Ring: Ball landet garantiert in der Mitte
+        const bf = 1 - Math.exp(-34 * dt); pos.x += dx * bf; pos.z += dz * bf; v.x *= 1 - 0.6 * bf; v.z *= 1 - 0.6 * bf;
+      } else if (hd < 1.7 && pos.y > h.y + 0.02 && v.y > -3.4) v.y -= 7 * dt * (e <= 1.6 ? 1 : 0.6);
     }
     return used;
   }

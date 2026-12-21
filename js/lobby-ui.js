@@ -78,6 +78,7 @@ export class LobbyUI {
     } else {
       conn.append(h('div', { class: 'code' }, net.code || ''));
       if (net.isHost) conn.append(h('div', { class: 'linkrow' }, h('input', { type: 'text', readonly: true, value: this.link(), onfocus: (e) => e.target.select() }), h('button', { onclick: () => { navigator.clipboard?.writeText(this.link()).then(() => this.msg('Link kopiert'), () => this.msg('Link markieren und kopieren')); } }, 'Kopieren')));
+      if (net.isHost) conn.append(h('label', { class: 'dim', style: 'display:flex;gap:6px;align-items:center' }, h('input', { type: 'checkbox', checked: !!net.public, style: 'width:auto', onchange: (e) => net.setPublic(e.target.checked) }), 'Öffentlich (erscheint in der Lobbyliste, Beitritt ohne Code)'));
       conn.append(h('button', { class: 'ghost', onclick: () => net.leave() }, net.isHost ? 'Lobby schließen' : 'Verlassen'));
     }
     kids.push(conn);

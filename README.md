@@ -103,3 +103,8 @@ Mit einem Ball in der Hand **Q** (iPad: Prellen-Button) drücken: Der Ball wird 
 - **Neue Vorlagen** im Minigame-Menü: **Handball** (40×20 m, Tore, 6-m-Torraum-Kreis für Angreifer gesperrt, 3 Schritte), **Basketball** (Körbe zählen 2 Punkte, 2 Schritte) und **Volleyball** (Netz, Ball wird gepritscht statt gehalten, Punkt bei Bodenberührung/Aus).
 - **Schritte-Regel:** Mit Ball in der Hand nur 3 (Handball) bzw. 2 (Basketball) Schritte; erst Prellen (Q) setzt sie zurück. Prellen beenden und wieder anfangen = Doppelprellen, der Ball wird abgenommen.
 - **Ball rausprellen:** Wer sich einem Prellenden nähert und Linksklick/Q drückt, schlägt ihm den Ball weg.
+
+## Lobby-Verbesserungen
+- **Öffentliche Lobbys:** Beim Erstellen „öffentlich“ anhaken (oder im Lobby-Panel umschalten). Im Startmenü steht unter „Offene Lobbys“ eine Liste; Draufdrücken genügt, kein Code nötig. Das Verzeichnis läuft ohne Server über einen Verzeichnis-Peer, den der erste öffentliche Host übernimmt.
+- „Lobby erstellen“ liefert in einer bestehenden Lobby denselben Code zurück; im Menü (Esc/☰) wird während einer Lobby nur „Lobby verlassen“ angezeigt. Doppelte Spielereinträge desselben Tabs werden ersetzt.
+- **Aim-Assist:** Bälle, die in den Bereich ~1,6 m um die Korbmitte kommen, gehen garantiert durch den Korb; die Vorschau zeigt das.

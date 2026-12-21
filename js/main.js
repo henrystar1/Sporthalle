@@ -84,7 +84,7 @@ world.addEventListener('preStep', () => { if (net.isClient) return; for (const i
 const goBtn = $('go'), bar = $('bar').firstElementChild;
 const startOverlay = $('start');
 let menuOpen = false;
-function openMenu() { if (!input.started || ui?.open) return; menuOpen = true; input.keys.clear(); input.actionHeld = input.aimHeld = false; startOverlay.style.display = 'flex'; goBtn.textContent = 'Weiter'; document.exitPointerLock?.(); }
+function openMenu() { if (!input.started || ui?.open) return; window.__refreshMp?.(); menuOpen = true; input.keys.clear(); input.actionHeld = input.aimHeld = false; startOverlay.style.display = 'flex'; goBtn.textContent = 'Weiter'; document.exitPointerLock?.(); }
 input.onMenuKey = () => { if (menuOpen) start(); else openMenu(); };
 $('menu-btn').addEventListener('click', () => openMenu());
 for (const el of document.querySelectorAll('#settings input[data-sens]')) {
@@ -210,7 +210,21 @@ ui = new LobbyUI({ game, net, input, canvas, startGame: start, editor, bots });
   const nm = () => { const n = nameEl.value.trim() || 'Spieler'; try { localStorage.setItem('sh_name', n); } catch (_) {} net.myName = n; net.players.get(0).name = n; return n; };
   const run = async (b, fn) => { msg.textContent = ''; hostB.disabled = joinB.disabled = true; try { await fn(); start(); ui.toggle(true); } catch (e) { msg.textContent = e.message || String(e); } hostB.disabled = joinB.disabled = false; };
   goBtn.addEventListener('click', () => nm());
-  hostB.addEventListener('click', () => run(hostB, () => net.hostLobby(nm())));
+  const pubEl = $('mp-public'), listEl = $('mp-list'), mpEl = $('mp'), stEl = $('mp-status');
+  const refreshMp = window.__refreshMp = () => {   // Menü: in einer Lobby keine neuen Lobbys erstellen/beitreten
+    const inL = net.mode !== 'solo'; mpEl.style.display = inL ? 'none' : ''; listEl.style.display = inL ? 'none' : ''; stEl.style.display = inL ? 'flex' : 'none';
+    $('mp-stext').textContent = inL ? `In Lobby ${net.code}${net.isHost ? ' (du bist Host)' : ''}` : '';
+  };
+  const loadList = async () => {
+    if (net.mode !== 'solo' || startOverlay.style.display === 'none') return;
+    const box = $('mp-lobbies'); const list = (await net.listLobbies()).filter(l => l.code !== net.code);
+    box.innerHTML = ''; if (!list.length) { box.textContent = 'Keine offenen Lobbys gefunden.'; return; }
+    for (const l of list) { const b = document.createElement('button'); b.disabled = l.n >= l.max; b.textContent = `${l.name}s Lobby · ${l.n}/${l.max}${l.tpl ? ' · ' + l.tpl : ''}${l.phase === 'play' ? ' · läuft' : ''}`; b.addEventListener('click', () => run(b, () => net.joinLobby(l.code, nm()))); box.append(b); }
+  };
+  $('mp-refresh').addEventListener('click', loadList); $('mp-leave').addEventListener('click', () => net.leave());
+  net.onStatus = ((old) => (...a) => { old?.(...a); refreshMp(); })(net.onStatus);
+  setInterval(() => { refreshMp(); if (net.mode === 'solo') loadList(); }, 6000); refreshMp(); loadList();
+  hostB.addEventListener('click', () => run(hostB, async () => { await net.hostLobby(nm()); net.setPublic(pubEl.checked); }));
   joinB.addEventListener('click', () => { if (!codeEl.value.trim()) { msg.textContent = 'Bitte Code eingeben'; return; } run(joinB, () => net.joinLobby(codeEl.value, nm())); });
   if (jc) { joinB.focus(); msg.textContent = 'Lobby ' + jc.toUpperCase() + ' – Namen eingeben und beitreten'; }
 }
