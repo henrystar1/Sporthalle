@@ -93,3 +93,6 @@ Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man i
 - **Pfeiltasten** drehen den Blick, **WASD** bewegt (Leertaste springen, Shift sprinten).
 - **Enter** = Linksklick (greifen/werfen/fangen), **K** = Rechtsklick (zielen). **R** dreht weiterhin das gehaltene Objekt.
 - **Esc** oder der **☰-Button** öffnet das Menü; dort stellst du die Empfindlichkeit (Maus, Touch, Pfeiltasten) per Schieberegler ein. Die Werte werden gespeichert.
+
+## Prellen
+Mit einem Ball in der Hand **Q** (iPad: Prellen-Button) drücken: Der Ball wird gedribbelt, du kannst dabei laufen. Zielen/Werfen beendet das Prellen, Q beendet es ebenfalls.

@@ -458,9 +458,30 @@ export class Interaction {
     if (h.needRelease && !inp.actionHeld) h.needRelease = false;
     const aimInput = inp.aimHeld || (!h.needRelease && inp.actionHeld);
     this.aiming = aimInput;
+    this.context.dribble = true;
+    if (inp.dribblePressed) { h.dribble = !h.dribble; h.dph = 0; h.dnext = 0; if (h.dribble) this.toast?.('Prellen – Q / Button zum Beenden'); }
+    if (aimInput) h.dribble = false;
     if (aimInput) h.charge = Math.min(1, h.charge + dt / 1.05); else if (h.charge > 0 && !aimInput) { this._throw(); return; }
     const k = clamp(h.charge * 3, 0, 1);
-    const pos = this._handPos(k); b.position.set(pos.x, pos.y, pos.z); b.velocity.set(0, 0, 0);
+    const pos = this._handPos(k);
+    const rr = BALLS[it.ballType].r;
+    if (h.dribble) {
+      // Prellen: Ball pendelt zwischen Hand und Boden (Periode ~0.55 s), leicht vor dem Körper
+      const sp = Math.hypot(this.player.body.velocity.x, this.player.body.velocity.z);
+      const per = 0.56 - Math.min(0.1, sp * 0.02);
+      h.dph = (h.dph || 0) + dt / per;
+      const ph = h.dph % 1, a = Math.abs(Math.sin(ph * Math.PI));   // 0 = Boden, 1 = Hand
+      const hy = pos.y, bottom = rr;
+      const fwd = new V3(this.camDir.x, 0, this.camDir.z).normalize();
+      const side = new V3(this.camRight.x, 0, this.camRight.z).normalize();
+      const px = this.camPos.x + fwd.x * 0.62 + side.x * 0.3 + this.player.body.velocity.x * 0.03, pz = this.camPos.z + fwd.z * 0.62 + side.z * 0.3 + this.player.body.velocity.z * 0.03;
+      const yy = bottom + (hy - bottom) * (1 - (1 - a) * (1 - a));
+      pos.set(px, Math.max(bottom, yy), pz);
+      const cyc = Math.floor(h.dph);
+      if (cyc !== h.dlast) { h.dlast = cyc; if (cyc > 0) this.sound.bounce(new V3(px, 0, pz), it.ballType, 3.5); }
+      this.context.drop = true;
+    }
+    b.position.set(pos.x, pos.y, pos.z); b.velocity.set(0, 0, 0);
     b.quaternion.set(0, 0, 0, 1);
     if (inp.dropPressed) { this.release({ v: new CANNON.Vec3(this.player.body.velocity.x, 0, this.player.body.velocity.z), w: new CANNON.Vec3(0, 0, 0) }); return; }
     const r = BALLS[it.ballType].r;

@@ -12,7 +12,7 @@ export class Input {
     this.rotatePressed = 0;                  // -1 / +1 (Schritte)
     this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false;
     this.gymPressed = null;
-    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.dribblePressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
     this.locked = false; this.isTouch = false; this.started = false;
     this.keys = new Set();
     this.sens = 0.0022;
@@ -44,7 +44,7 @@ export class Input {
         case 'KeyC': this.catchPressed = true; break;
         case 'KeyT': this.rotXPressed += e.shiftKey ? -1 : 1; break;
         case 'KeyV': this.rotZPressed += e.shiftKey ? -1 : 1; break;
-        case 'KeyQ': this.fixPressed = true; break;
+        case 'KeyQ': this.fixPressed = true; this.dribblePressed = true; break;
         case 'KeyX': this.loosenPressed = true; break;
         case 'KeyF': this.gymPressed = 'roll'; break;
         case 'Digit1': this.gymPressed = 'roll'; break;
@@ -142,6 +142,7 @@ export class Input {
           case 'drop': this.dropPressed = true; if (this.touchGrab) { this.touchGrab = false; this.actionHeld = false; } break;
           case 'rotate': this.rotatePressed += 1; break;
           case 'throw': this.aimHeld = true; break;
+          case 'dribble': this.dribblePressed = true; break;
           case 'door': this.doorPressed = true; break;
           case 'climb': this.climbPressed = true; break;
           case 'catch': this.catchPressed = true; break;
@@ -168,7 +169,7 @@ export class Input {
     this.resetTouchGrab = () => { this.touchGrab = false; };
     // Browser-Gesten (Zoom/Scrollen) unterbinden
     document.addEventListener('gesturestart', (e) => e.preventDefault());
-    document.addEventListener('touchmove', (e) => { if (this.started && !e.target.closest?.('#lobby, #editor, .scrollable')) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', (e) => { if (this.started && !e.target.closest?.('#lobby, #editor, .scrollable, #start, input[type=range]')) e.preventDefault(); }, { passive: false });
     // Kein versehentliches Markieren/Lupe auf dem iPad
     document.addEventListener('selectstart', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
     document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
@@ -197,7 +198,7 @@ export class Input {
     this.lookDX = this.lookDY = 0; this.jumpPressed = false; this.tapN = null;
     this.actionDown = false; this.actionUp = false;
     this.rotatePressed = 0; this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false; this.gymPressed = null;
-    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.dribblePressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
   }
 
   /** Kontext-Buttons ein-/ausblenden: set = { grab: true, drop: false, ... } */

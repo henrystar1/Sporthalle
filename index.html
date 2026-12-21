@@ -55,6 +55,7 @@
   .tbtn[data-act="rotate"] { right: max(30px, env(safe-area-inset-right)); bottom: max(112px, calc(env(safe-area-inset-bottom) + 90px)); }
   .tbtn[data-act="drop"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(134px, calc(env(safe-area-inset-bottom) + 110px)); width: 52px; height: 52px; }
   .tbtn[data-act="unroll"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="dribble"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   .tbtn[data-act="gym"] { right: max(30px, env(safe-area-inset-right)); bottom: max(190px, calc(env(safe-area-inset-bottom) + 170px)); }
   .tbtn[data-act="build"] { left: max(20px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); width: 50px; height: 50px; opacity: .6; visibility: visible; transform: none; }
   body.build .tbtn[data-act="build"] { background: rgba(255,200,60,.55); }
@@ -159,6 +160,7 @@
   <button class="tbtn" data-act="jump" aria-label="Springen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22V7M8 13l6-6 6 6"/></svg></button>
   <button class="tbtn" data-act="grab" aria-label="Greifen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18v-6.5a1.7 1.7 0 013.4 0V17m0-6a1.7 1.7 0 013.4 0v6m0-4.5a1.7 1.7 0 013.4 0V19m0-4a1.7 1.7 0 013.4 0v6.5c0 4-3 7-7 7h-1.5c-3 0-4.8-1.4-6.4-3.8l-3-4.5a1.7 1.7 0 012.7-2.1l2.4 2.6"/></svg></button>
   <button class="tbtn" data-act="throw" aria-label="Werfen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="17" cy="17" r="9.5"/><circle cx="17" cy="17" r="2" fill="currentColor"/><path d="M17 4.5v4M17 25.5v4M4.5 17h4M25.5 17h4"/></svg></button>
+  <button class="tbtn" data-act="dribble" aria-label="Prellen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="22" r="5"/><path d="M17 4v10M13 10l4 4 4-4M7 29h20"/></svg></button>
   <button class="tbtn" data-act="door" aria-label="Tor"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="6" width="20" height="22" rx="2"/><path d="M7 12h20M7 18h20M7 24h20"/></svg></button>
   <button class="tbtn" data-act="rotate" aria-label="Drehen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M26 14a9.5 9.5 0 10.8 6"/><path d="M26.5 7v7h-7"/></svg></button>
   <button class="tbtn" data-act="drop" aria-label="Loslassen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l14 14M21 7L7 21"/></svg></button>
@@ -193,7 +195,7 @@
       <tr><td>W A S D · Shift</td><td>Gehen · Laufen</td></tr>
       <tr><td>Pfeiltasten</td><td>Umsehen (Empfindlichkeit unten einstellbar) – auch am iPad mit Tastatur</td></tr>
       <tr><td>Enter · K</td><td>wie Linksklick · wie Rechtsklick (halten = zielen/aufladen) – für Tastatur ohne Maus</td></tr>
-      <tr><td>Esc · ☰</td><td>Menü / Einstellungen (auch am iPad)</td></tr>
+      <tr><td>Q (mit Ball)</td><td>Prellen an/aus</td></tr><tr><td>Esc · ☰</td><td>Menü / Einstellungen (auch am iPad)</td></tr>
       <tr><td>Leertaste</td><td>Springen (auf Matten federnd, gedrückt halten = höher)</td></tr>
       <tr><td>Linksklick</td><td>Greifen/Ziehen (gedrückt halten) · Tor öffnen · Ball aufnehmen</td></tr>
       <tr><td>R / Mausrad</td><td>Gehaltenes Objekt drehen (R = 45°)</td></tr>
