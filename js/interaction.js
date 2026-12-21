@@ -487,27 +487,47 @@ export class Interaction {
     let n = 0, bounces = 0, hit = null, hit2 = null, t = 0, first = null, score = -1, assisted = false; const h = 1 / 40;
     const from = new CANNON.Vec3(), to = new CANNON.Vec3(), res = new CANNON.RaycastResult(), hoops = this.extras?.hoops || [];
     const note = (p, nrm) => { if (!first) first = { p: p.clone(), n: nrm.clone() }; };
-    while (n < this.NPTS && t < 4) {
-      prev.copy(pos); if (this.extras?.assist?.(pos, v, h)) assisted = true; v.y -= 9.82 * h; v.multiplyScalar(Math.pow(0.98, h)); pos.addScaledVector(v, h); t += h;
-      if (score < 0) for (let k = 0; k < hoops.length; k++) { const q = hoops[k]; if (prev.y > q.y && pos.y <= q.y && Math.hypot(pos.x - q.x, pos.z - q.z) < 0.15) score = k; }
-      // Kollision mit Brett, Wänden, Matten, Kästen … (Strahl über den Schritt)
-      const sp = v.length() || 1, ex = pos.x + v.x / sp * r, ey = pos.y + v.y / sp * r, ez = pos.z + v.z / sp * r;
-      from.set(prev.x, prev.y, prev.z); to.set(ex, ey, ez); res.reset();
-      this.world.raycastClosest(from, to, { collisionFilterMask: P.GROUP.DYN | P.GROUP.LOW, skipBackfaces: true }, res);
-      if (res.hasHit && res.body !== it.body) {
-        const nw = new V3(res.hitNormalWorld.x, res.hitNormalWorld.y, res.hitNormalWorld.z), hp = new V3(res.hitPointWorld.x, res.hitPointWorld.y, res.hitPointWorld.z);
-        note(hp, nw); pos.copy(hp).addScaledVector(nw, r + 0.002);
-        const vn = v.dot(nw); if (vn < 0) { v.addScaledVector(nw, -(1 + rest * 0.8) * vn); v.multiplyScalar(0.9); }
-        if (++bounces > 3) break;
+    const rimHit = (q, hs) => {   // Ringkante (18 Kugeln) – wie die echte Physik
+      for (const hp of hoops) {
+        if (Math.abs(pos.y - hp.y) > 0.4 || Math.hypot(pos.x - hp.x, pos.z - hp.z) > hp.r + 0.4) continue;
+        let bk = -1, bd = 1e9;
+        for (let k = 0; k < 18; k++) {
+          const a = k / 18 * Math.PI * 2, d = Math.hypot(pos.x - (hp.x + Math.cos(a) * hp.r), pos.y - hp.y, pos.z - (hp.z + Math.sin(a) * hp.r)); if (d < bd) { bd = d; bk = k; }
+        }
+        const R = r + 0.03; if (bd >= R || bd < 1e-4) continue;
+        const a = bk / 18 * Math.PI * 2, sx = hp.x + Math.cos(a) * hp.r, sz = hp.z + Math.sin(a) * hp.r;
+        const nx = (pos.x - sx) / bd, ny = (pos.y - hp.y) / bd, nz = (pos.z - sz) / bd; pos.set(sx + nx * R, hp.y + ny * R, sz + nz * R);
+        const vn = v.x * nx + v.y * ny + v.z * nz; if (vn < 0) { const f = 1.3 * vn; v.x -= f * nx; v.y -= f * ny; v.z -= f * nz; }
+        note(new V3(sx, hp.y, sz), new V3(nx, ny, nz)); bounces++;
       }
-      if (pos.y <= r) {
-        pos.y = r; if (!hit) hit = pos.clone(); else if (!hit2) hit2 = pos.clone(); note(pos, new V3(0, 1, 0));
-        if (bounces++ > 2) break; v.y = -v.y * rest * 0.95; v.x *= 0.85; v.z *= 0.85; if (v.y < 0.7) break;
+    };
+    let done = false;
+    while (n < this.NPTS && t < 4 && !done) {
+      let near = false; for (const hp of hoops) if (Math.hypot(pos.x - hp.x, pos.z - hp.z) < 1.6 && Math.abs(pos.y - hp.y) < 1.2) near = true;
+      const ns = near ? 4 : 1, hs = h / ns;
+      for (let sub = 0; sub < ns && !done; sub++) {
+        prev.copy(pos); if (this.extras?.assist?.(pos, v, hs)) assisted = true; v.y -= 9.82 * hs; v.multiplyScalar(Math.pow(0.98, hs)); pos.addScaledVector(v, hs); t += hs;
+        if (score < 0) for (let k = 0; k < hoops.length; k++) { const q = hoops[k]; if (prev.y > q.y && pos.y <= q.y && Math.hypot(pos.x - q.x, pos.z - q.z) < q.r - r * 0.5) score = k; }
+        rimHit();
+        // Kollision mit Brett, Wänden, Matten, Kästen … (Strahl über den Schritt)
+        const sp = v.length() || 1, ex = pos.x + v.x / sp * r, ey = pos.y + v.y / sp * r, ez = pos.z + v.z / sp * r;
+        from.set(prev.x, prev.y, prev.z); to.set(ex, ey, ez); res.reset();
+        this.world.raycastClosest(from, to, { collisionFilterMask: P.GROUP.DYN | P.GROUP.LOW, skipBackfaces: true }, res);
+        if (res.hasHit && res.body !== it.body) {
+          const nw = new V3(res.hitNormalWorld.x, res.hitNormalWorld.y, res.hitNormalWorld.z), hp = new V3(res.hitPointWorld.x, res.hitPointWorld.y, res.hitPointWorld.z);
+          note(hp, nw); pos.copy(hp).addScaledVector(nw, r + 0.002);
+          const vn = v.dot(nw); if (vn < 0) { v.addScaledVector(nw, -(1 + rest * 0.8) * vn); v.multiplyScalar(0.9); }
+          if (++bounces > 5) { done = true; break; }
+        }
+        if (pos.y <= r) {
+          pos.y = r; if (!hit) hit = pos.clone(); else if (!hit2) hit2 = pos.clone(); note(pos, new V3(0, 1, 0));
+          if (bounces++ > 4) { done = true; break; } v.y = -v.y * rest * 0.95; v.x *= 0.85; v.z *= 0.85; if (v.y < 0.7) { done = true; break; }
+        }
+        const hx = HALL.L / 2 - r, hz = HALL.W / 2 - r;
+        if (Math.abs(pos.x) > hx) { note(pos, new V3(-Math.sign(pos.x), 0, 0)); pos.x = Math.sign(pos.x) * hx; v.x *= -0.6; }
+        if (pos.z > hz) { note(pos, new V3(0, 0, -1)); pos.z = hz; v.z *= -0.6; }
+        if (pos.y > HALL.H - r) { note(pos, new V3(0, -1, 0)); pos.y = HALL.H - r; v.y = -Math.abs(v.y) * 0.5; }
       }
-      const hx = HALL.L / 2 - r, hz = HALL.W / 2 - r;
-      if (Math.abs(pos.x) > hx) { note(pos, new V3(-Math.sign(pos.x), 0, 0)); pos.x = Math.sign(pos.x) * hx; v.x *= -0.6; }
-      if (pos.z > hz) { note(pos, new V3(0, 0, -1)); pos.z = hz; v.z *= -0.6; }
-      if (pos.y > HALL.H - r) { note(pos, new V3(0, -1, 0)); pos.y = HALL.H - r; v.y = -Math.abs(v.y) * 0.5; }
       arr[n * 3] = pos.x; arr[n * 3 + 1] = pos.y; arr[n * 3 + 2] = pos.z; n++;
     }
     for (let i = n; i < this.NPTS; i++) { arr[i * 3] = pos.x; arr[i * 3 + 1] = pos.y; arr[i * 3 + 2] = pos.z; }

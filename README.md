@@ -84,5 +84,6 @@ Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man i
 - Große/kleine Kästen sind jetzt begehbar (kein Durchfallen mehr). Bälle, die aus der Welt fliegen, kommen zurück in die Mitte.
 - Wurfvorschau: berücksichtigt jetzt Brett, Wände, Matten, Kästen (Abpraller); die erste Kollision ist rot markiert, ein vorhergesagter Korbtreffer färbt den Ring schon beim Zielen grün (auch beim Client).
 - iPad: Lobby-Menü und Editor-Palette scrollbar, kein versehentliches Markieren; Antippen eines fliegenden Balls fängt ihn (auch aus größerer Entfernung).
-- **Aim-Assist:** Bälle, die in Korbnähe (unter ~3,4 m) auf den Ring zufliegen, werden unmerklich zur Ringmitte gelenkt. Die Wurfvorschau berücksichtigt das und färbt sich dann grün.
+- **Aim-Assist:** Bälle, die in Korbnähe (unter ~4,2 m, bis 1,3 m Abweichung) auf den Ring zufliegen, werden unmerklich zur Ringmitte gelenkt. Die Wurfvorschau berücksichtigt das und färbt sich dann grün.
 - **Dunking:** Ball voll aufladen, vor dem Korb (1,2–4,8 m, Blick zum Korb) Leertaste → Sprung, Seitenkamera wie beim Turnen, Ball wird von oben durch den Ring gedrückt (zählt als Korbtreffer, nur für Host/Einzelspieler).
+- Wurfvorschau simuliert jetzt auch die Ringkante (Rand-Treffer werden rot markiert, Korb nur grün bei echtem Durchgang); flache Anflüge werden vom Assist leicht steiler gemacht.

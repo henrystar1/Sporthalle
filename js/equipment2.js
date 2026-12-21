@@ -601,12 +601,13 @@ export class Extras {
     let used = false;
     for (const h of this.hoops) {
       const dx = h.x - pos.x, dz = h.z - pos.z, hd = Math.hypot(dx, dz);
-      if (hd > 3.4 || hd < 0.06 || pos.y < 1.7 || (v.x * dx + v.z * dz) / hd < 1) continue;
+      if (hd > 4.2 || hd < 0.06 || pos.y < 1.7 || (v.x * dx + v.z * dz) / hd < 1) continue;
       const g = 9.82, dyh = h.y - pos.y, disc = v.y * v.y - 2 * g * dyh; if (disc < 0) continue;
       const t = (v.y + Math.sqrt(disc)) / g; if (t < 0.04 || t > 2) continue;
-      const ex = h.x - (pos.x + v.x * t), ez = h.z - (pos.z + v.z * t), e = Math.hypot(ex, ez); if (e > 0.75 || e < 0.01) continue;
-      const k = Math.min(1, 5 * dt) * (1 - 0.5 * e / 0.75);
+      const ex = h.x - (pos.x + v.x * t), ez = h.z - (pos.z + v.z * t), e = Math.hypot(ex, ez); if (e > 1.3 || e < 0.01) continue;
+      const k = Math.min(1, 7 * dt) * (1 - 0.4 * e / 1.3);
       v.x += ex / t * k; v.z += ez / t * k; used = true;
+      if (hd < 1.7 && pos.y > h.y + 0.02 && v.y > -3.4) v.y -= 7 * dt * (1 - 0.4 * e / 1.3);   // flache Anflüge etwas steiler machen (sonst Ringkante)
     }
     return used;
   }
@@ -614,7 +615,7 @@ export class Extras {
   hoopHit(i) { const h = this.hoops[i]; if (h) { h.wob = 1; h.green = 1.8; } }
   update(dt) {
     this.time += dt;
-    for (const it of this.equip.items) { if (it.kind === 'ball' && it.live && !it.held && it.body.type === 1) { const v = it.body.velocity; if (v.x * v.x + v.y * v.y + v.z * v.z > 9) this.assist(it.body.position, v, dt); } }
+    for (const it of this.equip.items) { if (it.kind === 'ball' && it.live && !it.held && it.body.type === 1) { const v = it.body.velocity; if (v.x * v.x + v.y * v.y + v.z * v.z > 9) { const n = Math.max(1, Math.min(8, Math.round(dt * 60))); for (let k = 0; k < n; k++) this.assist(it.body.position, v, dt / n); } } }
     for (const h of this.hoops) {
       if (h.green > 0) h.green -= dt; if (h.aim > 0) h.aim -= dt;
       const on = h.green > 0 || h.aim > 0;
