@@ -57,6 +57,34 @@ export class Player {
     return r ? { y: Math.max(0, r.y), body: r.body } : { y: 0, body: null };
   }
 
+  /** Hochkant stehende Matten & andere hohe LOW-Körper blockieren seitlich (Spielerkreis gegen Box) */
+  _solidLow() {
+    const b = this.body, R = 0.3, tmp = new P.CANNON.Vec3(), w = new P.CANNON.Vec3();
+    for (const o of this.world.bodies) {
+      if (o.collisionFilterGroup !== P.GROUP.LOW || o === b || this.carried?.has(o)) continue;
+      if (Math.hypot(o.position.x - b.position.x, o.position.z - b.position.z) > 4) continue;
+      for (let si = 0; si < o.shapes.length; si++) {
+        const sh = o.shapes[si]; if (!sh.halfExtents) continue;
+        const he = sh.halfExtents, off = o.shapeOffsets[si];
+        // höchster Punkt der Box in Weltkoordinaten
+        const top = o.position.y + (Math.abs(o.quaternion.vmult(new P.CANNON.Vec3(he.x, 0, 0)).y) + Math.abs(o.quaternion.vmult(new P.CANNON.Vec3(0, he.y, 0)).y) + Math.abs(o.quaternion.vmult(new P.CANNON.Vec3(0, 0, he.z)).y));
+        if (top - this.feetY < PLAYER.stepMax + 0.12) continue;
+        for (const h of [0.35, 0.9, 1.5]) {
+          tmp.set(b.position.x, this.feetY + h, b.position.z);
+          o.pointToLocalFrame(tmp, w); w.vsub(off, w);
+          const px = he.x + R - Math.abs(w.x), py = he.y + 0.05 - Math.abs(w.y), pz = he.z + R - Math.abs(w.z);
+          if (px <= 0 || py <= 0 || pz <= 0) continue;
+          // kleinste Eindringtiefe in lokalen x/z-Achsen (y = Oberseite, nicht seitlich)
+          const axes = [[px, new P.CANNON.Vec3(Math.sign(w.x) || 1, 0, 0)], [pz, new P.CANNON.Vec3(0, 0, Math.sign(w.z) || 1)], [py, new P.CANNON.Vec3(0, Math.sign(w.y) || 1, 0)]].sort((a, c) => a[0] - c[0]);
+          const [pen, ln] = axes[0]; const n = o.quaternion.vmult(ln); const hl = Math.hypot(n.x, n.z); if (hl < 0.4) continue;
+          b.position.x += n.x / hl * pen * 0.9; b.position.z += n.z / hl * pen * 0.9;
+          const vn = b.velocity.x * n.x / hl + b.velocity.z * n.z / hl; if (vn < 0) { b.velocity.x -= vn * n.x / hl; b.velocity.z -= vn * n.z / hl; this.vel.x = b.velocity.x; this.vel.y = b.velocity.z; }
+          break;
+        }
+      }
+    }
+  }
+
   // -------------------------------------------------------------- Update pro Frame (vor Physik)
   pre(dt, input) {
     const b = this.body;
@@ -84,6 +112,7 @@ export class Player {
     this.vel.x += (tx - this.vel.x) * k; this.vel.y += (tz - this.vel.y) * k;
     b.velocity.x = this.vel.x; b.velocity.z = this.vel.y;
     b.wakeUp?.();
+    this._solidLow();
 
     // Sprung
     if (input.jumpPressed || (input.jumpHeld && this.onSoft)) {

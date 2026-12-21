@@ -130,7 +130,7 @@ function ballReturn(dt) {
     if (it.kind !== 'ball' || it.held) continue; const b = it.body, p = b.position, v = b.velocity;
     if (Math.abs(p.x) > HALL.L / 2 + 1 || p.z > HALL.W / 2 + 1 || p.z < -(12.4 + 9) || p.y > HALL.H + 1 || p.y < -2 || Math.hypot(v.x, v.y, v.z) > 45) { b.position.set((Math.random() - 0.5) * 2, 1.2, (Math.random() - 0.5) * 2); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; }
   }
-  const s = game.state; if (s.phase !== 'play') return;
+  const s = game.state; if (s.phase !== 'play' || s.sport?.kind === 'volley') return;
   const fz = s.zones.filter(z => z.type === 'team' || z.type === 'pen' || z.type === 'jail' || z.type === 'free');
   const rects = fz.length ? fz.map(z => [z.x0, z.x1, z.z0, z.z1]) : [[-HALL.L / 2, HALL.L / 2, -HALL.W / 2, HALL.W / 2]];
   const M = 0.35;

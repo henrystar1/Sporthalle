@@ -1,6 +1,7 @@
 // Minigame-Engine: Teams, Zonen, Regel-Baukasten ("wenn Ball trifft / gefangen wird → dann ..."), Vorlagen.
 // Der Host (bzw. der Einzelspieler) ist die Autorität. Clients bekommen den Zustand per net.pushGame().
 import * as THREE from 'three';
+import { CANNON } from './phys-defs.js';
 
 const DEFAULT_SHIRT = '#1e5aa8';
 export const ZONE_TYPES = {
@@ -17,7 +18,7 @@ export function emptyState() {
   return {
     phase: 'build', tpl: '', time: 0, winner: null, scores: [0, 0], msg: '',
     teams: [{ name: 'Rot', color: '#d9482b' }, { name: 'Blau', color: '#2b7fd9' }],
-    zones: [], rules: [], win: { type: 'lastTeam', score: 5, time: 0, by: 'active' },
+    zones: [], rules: [], sport: null, win: { type: 'lastTeam', score: 5, time: 0, by: 'active' },
   };
 }
 const R = (x0, z0, x1, z1) => ({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) });
@@ -109,10 +110,11 @@ export class Game {
     const b = this.player.body, m = 0.38; let x = b.position.x, z = b.position.z, hit = false;
     for (const q of this.state.zones) {
       if (q.team !== me.team && q.type !== 'team') continue;
-      const inside = x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1;
+      const inside = q.round ? Math.hypot(x - q.cx, z - q.cz) < q.r : (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
       if (me.status === 'in') {
         const out = (q.type === 'team' && q.team !== me.team) || (q.type === 'ban' && q.team === me.team);
-        if (out && inside) { const d = [x - q.x0, q.x1 - x, z - q.z0, q.z1 - z], k = d.indexOf(Math.min(...d)); if (k === 0) x = q.x0 - m; else if (k === 1) x = q.x1 + m; else if (k === 2) z = q.z0 - m; else z = q.z1 + m; hit = true; }
+        if (out && inside && q.round) { const dx = x - q.cx, dz = z - q.cz, l = Math.hypot(dx, dz) || 1; x = q.cx + dx / l * (q.r + m); z = q.cz + dz / l * (q.r + m); hit = true; }
+        else if (out && inside) { const d = [x - q.x0, q.x1 - x, z - q.z0, q.z1 - z], k = d.indexOf(Math.min(...d)); if (k === 0) x = q.x0 - m; else if (k === 1) x = q.x1 + m; else if (k === 2) z = q.z0 - m; else z = q.z1 + m; hit = true; }
         if (q.type === 'pen' && q.team === me.team && !inside) { x = Math.min(Math.max(x, q.x0 + m), q.x1 - m); z = Math.min(Math.max(z, q.z0 + m), q.z1 - m); hit = true; }
       } else if (q.type === 'jail' && q.team === me.team && !inside) { x = Math.min(Math.max(x, q.x0 + m), q.x1 - m); z = Math.min(Math.max(z, q.z0 + m), q.z1 - m); hit = true; }
     }
@@ -133,12 +135,19 @@ export class Game {
   addZone(z) { this.state.zones.push({ id: Math.random().toString(36).slice(2, 7), label: '', ...z }); this.changed(); }
   removeZone(i) { this.state.zones.splice(i, 1); this.changed(); }
   _rebuildZones() {
-    const sig = JSON.stringify([this.state.zones, this.state.teams.map(t => t.color), this.corner]);
+    const sig = JSON.stringify([this.state.zones, this.state.teams.map(t => t.color), this.corner, this.state.sport]);
     if (sig === this._sig) { this._zoneObjs.visible = true; return; } this._sig = sig;
     const g = this._zoneObjs; for (const o of [...g.children]) { g.remove(o); o.traverse?.(n => { n.geometry?.dispose(); n.material?.map?.dispose(); n.material?.dispose(); }); }
     for (const z of this.state.zones) {
       const w = z.x1 - z.x0, d = z.z1 - z.z0, col = z.type === 'team' || z.type === 'ban' || z.type === 'pen' || z.type === 'jail' || z.type === 'start' ? (this.teamColor(z.team) || '#ffffff') : '#cccccc';
       const grp = new THREE.Group(); grp.position.set((z.x0 + z.x1) / 2, 0, (z.z0 + z.z1) / 2); grp.userData.zone = true;
+      if (z.round) {   // Kreis (z. B. Torraum): Halbkreis/Kreis um (cx, cz)
+        grp.position.set(z.cx, 0, z.cz);
+        const fill = new THREE.Mesh(new THREE.CircleGeometry(z.r, 48), new THREE.MeshBasicMaterial({ color: z.type === 'ban' ? 0xff4444 : col, transparent: true, opacity: 0.2, depthWrite: false }));
+        fill.rotation.x = -Math.PI / 2; fill.position.y = 0.025; fill.renderOrder = 2; grp.add(fill);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(z.r - 0.06, z.r, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.renderOrder = 3; grp.add(ring); g.add(grp); continue;
+      }
       const fill = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: z.type === 'ban' ? 0.2 : 0.16, depthWrite: false }));
       fill.rotation.x = -Math.PI / 2; fill.position.y = 0.025; fill.renderOrder = 2; grp.add(fill);
       const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, zz]) => new THREE.Vector3(x, 0.03, zz));
@@ -154,6 +163,15 @@ export class Game {
       x.fillText((z.label || ZONE_TYPES[z.type]).slice(0, 26), 128, 40);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, opacity: 0.85 })); sp.scale.set(2.6, 0.65, 1); sp.position.y = 0.45; sp.userData.label = true; grp.add(sp);
       g.add(grp);
+    }
+    const nt = this.state.sport?.net;
+    if (nt) {   // Volleyballnetz (nur Optik – die Physik liegt beim Host)
+      const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d'); c.strokeStyle = 'rgba(245,245,245,.9)'; c.lineWidth = 2; c.strokeRect(0, 0, 32, 32);
+      const tx = new THREE.CanvasTexture(cv); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(nt.hw * 2 / 0.1, (nt.top - nt.bot) / 0.1);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(nt.hw * 2, nt.top - nt.bot), new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide }));
+      mesh.rotation.y = Math.PI / 2; mesh.position.set(nt.x, (nt.top + nt.bot) / 2, 0); g.add(mesh);
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, nt.hw * 2), new THREE.MeshBasicMaterial({ color: 0xffffff })); tape.position.set(nt.x, nt.top, 0); g.add(tape);
+      for (const sz of [-1, 1]) { const po = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, nt.top + 0.1, 12), new THREE.MeshStandardMaterial({ color: 0x2b333c, metalness: 0.6, roughness: 0.4 })); po.position.set(nt.x, (nt.top + 0.1) / 2, sz * (nt.hw + 0.15)); g.add(po); }
     }
     if (this.corner) {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.6, 10), new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.8 })); m.position.set(this.corner.x, 0.8, this.corner.z); g.add(m);
@@ -175,7 +193,11 @@ export class Game {
     if (!live || th === undefined || th === pid || this.state.phase !== 'play') return;
     this.say(`${this.pl(pid)?.name || '?'} fängt den Ball!`); this.fire('catch', pid, th);
   }
-  onBasket(ball) {
+  onBasket(ball, i) {
+    if (this.state.sport?.kind === 'basketball') {   // Korb rechts (x>0) gehört Team Blau, Rot trifft dort
+      if (!this.auth || this.state.phase !== 'play') return; const h = this.extras.hoops[i]; if (!h) return;
+      this._scorePoint(h.x > 0 ? 0 : 1, 'Korb!'); return;
+    }
     if (!this.auth || this.state.phase !== 'play' || ball.thrower === undefined) return;
     this.say(`${this.pl(ball.thrower)?.name || '?'} trifft den Korb!`); this.fire('basket', ball.thrower, ball.thrower);
   }
@@ -221,7 +243,7 @@ export class Game {
   removeRule(i) { this.state.rules.splice(i, 1); this.changed(); }
 
   // ------------------------------------------------------------------ Vorlagen & Bausteine
-  clearSpawned() { for (const it of this.spawned) if (this.equip.items.includes(it)) this.equip.remove(it); this.spawned = []; }
+  clearSpawned() { for (const it of this.spawned) if (this.equip.items.includes(it)) this.equip.remove(it); this.spawned = []; for (const b of this._bodies || []) this.equip.world.removeBody(b); this._bodies = []; }
   addBalls(n = 2, type = 'volleyball', x = 0, z = 0) { if (!this.auth) return; for (let i = 0; i < n; i++) this.spawned.push(this.equip.makeBall(type, { x: x + (i - (n - 1) / 2) * 0.5, y: 1.0 + i * 0.25, z })); }
   addBench(x = 0, z = 0, yaw = 0) { if (!this.auth) return; this.spawned.push(this.extras.makeBench({ x, y: 0.22, z }, yaw)); }
   addMattenberg(x = 0, z = 0) {
@@ -233,7 +255,7 @@ export class Game {
   applyTemplate(name) {
     if (!this.auth || this.state.phase === 'play') return;
     const s = this.state, K = (on, o) => ({ on, victim: 'any', thrower: 'other', victimStatus: 'in', throwerStatus: 'any', actions: [], ...o });
-    this.clearSpawned(); this.corner = null;
+    this.clearSpawned(); this.corner = null; s.sport = null;
     const A = '#d9482b', B = '#2b7fd9';
     s.tpl = name; s.scores = [0, 0]; s.winner = null; s.msg = '';
     if (name === 'leer') { s.zones = []; s.rules = []; s.win = { type: 'lastTeam', score: 5, time: 0, by: 'active' }; s.teams = [{ name: 'Rot', color: A }, { name: 'Blau', color: B }]; }
@@ -275,7 +297,64 @@ export class Game {
       this.addBench(14.5, 0, Math.PI / 2); this.addBench(-14.5, 0, Math.PI / 2);
       this.addBalls(2, 'volleyball', 0, 0);
     }
+    if (name === 'handball' || name === 'basketball' || name === 'volleyball') this._sportTemplate(name, A, B, K);
     this.changed();
+  }
+  /** Sport-Vorlagen: Handball (3 Schritte, Torraum-Kreis), Basketball (2 Schritte, Körbe), Volleyball (Netz, Pritschen) */
+  _sportTemplate(name, A, B, K) {
+    const s = this.state, id = (z) => ({ id: Math.random().toString(36).slice(2, 7), ...z });
+    s.teams = [{ name: 'Rot', color: A }, { name: 'Blau', color: B }]; s.rules = [];
+    const circle = (team, cx, cz, r, label) => id({ type: 'ban', team, label, round: true, cx, cz, r, ...R(cx - r, cz - r, cx + r, cz + r) });
+    if (name === 'handball') {
+      const X = 19.5, Z = 10;
+      s.zones = [id({ type: 'pen', team: 0, label: 'Spielfeld', ...R(-X, -Z, X, Z) }), id({ type: 'pen', team: 1, label: 'Spielfeld', ...R(-X, -Z, X, Z) }),
+        id({ type: 'start', team: 0, label: 'Start Rot', ...R(-9, -4, -3, 4) }), id({ type: 'start', team: 1, label: 'Start Blau', ...R(3, -4, 9, 4) }),
+        circle(0, X, 0, 6, 'Torraum (Kreis)'), circle(1, -X, 0, 6, 'Torraum (Kreis)')];   // Angreifer dürfen nicht in den gegnerischen Kreis
+      s.sport = { kind: 'handball', steps: 3, steal: true, noHold: false, goals: [{ team: 1, x0: X - 0.2, x1: X + 1.0, z0: -1.5, z1: 1.5 }, { team: 0, x0: -X - 1.0, x1: -X + 0.2, z0: -1.5, z1: 1.5 }] };
+      for (const sx of [1, -1]) this.spawned.push(this.equip.makeGoal({ x: sx * X, y: 0.05, z: 0 }, -sx * Math.PI / 2));
+      s.win = { type: 'score', score: 15, time: 600, by: 'score' };
+      this.addBalls(1, 'handball', 0, 0);
+    } else if (name === 'basketball') {
+      const X = 14, Z = 7.5;
+      s.zones = [id({ type: 'pen', team: 0, label: 'Spielfeld', ...R(-X, -Z, X, Z) }), id({ type: 'pen', team: 1, label: 'Spielfeld', ...R(-X, -Z, X, Z) }),
+        id({ type: 'start', team: 0, label: 'Start Rot', ...R(-8, -3, -3, 3) }), id({ type: 'start', team: 1, label: 'Start Blau', ...R(3, -3, 8, 3) })];
+      s.sport = { kind: 'basketball', steps: 2, steal: true, noHold: false };
+      s.win = { type: 'score', score: 21, time: 420, by: 'score' };
+      this.addBalls(1, 'basketball', 0, 0);
+    } else {
+      s.zones = [id({ type: 'pen', team: 0, label: 'Feld Rot', ...R(-9, -4.5, -0.35, 4.5) }), id({ type: 'pen', team: 1, label: 'Feld Blau', ...R(0.35, -4.5, 9, 4.5) }),
+        id({ type: 'start', team: 0, label: 'Start Rot', ...R(-7, -2, -3, 2) }), id({ type: 'start', team: 1, label: 'Start Blau', ...R(3, -2, 7, 2) })];
+      s.sport = { kind: 'volley', steps: 0, steal: false, noHold: true, net: { x: 0, hw: 4.7, top: 2.43, bot: 1.0 } };
+      s.win = { type: 'score', score: 11, time: 480, by: 'score' };
+      const nb = new CANNON.Body({ type: CANNON.Body.STATIC, material: this.equip.world.M.soft }); nb.addShape(new CANNON.Box(new CANNON.Vec3(0.03, 0.715, 4.7))); nb.position.set(0, 1.715, 0);
+      nb.userData = { surface: 'soft', sfx: 'mat' }; this.equip.world.addBody(nb); this._bodies = [...(this._bodies || []), nb];
+      this.addBalls(1, 'volleyball', -5, 0);
+    }
+  }
+  _scorePoint(team, msg) {
+    const s = this.state; if (s.phase !== 'play') return;
+    s.scores[team] += s.sport?.kind === 'basketball' ? 2 : 1; this.say(`${msg} – Punkt ${s.teams[team].name}!`); this.changed(); this.checkWin();
+  }
+  _resetBall(it, x, z) { const b = it.body; b.position.set(x, 1.6, z); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; it.thrower = undefined; it._air = false; it._cd = performance.now() + 1500; }
+  _sportUpdate() {
+    const sp = this.state.sport; if (!sp || this.state.phase !== 'play') return;
+    const now = performance.now();
+    for (const it of this.equip.items) {
+      if (it.kind !== 'ball' || it.held || now < (it._cd || 0)) continue; const p = it.body.position, r = it.body.shapes[0]?.radius || 0.11;
+      if (sp.goals) for (const g of sp.goals) if (p.x > g.x0 && p.x < g.x1 && p.z > g.z0 && p.z < g.z1 && p.y < 2.1) {
+        this._scorePoint(1 - g.team, 'Tor!'); this._resetBall(it, 0, 0); break;
+      }
+      if (sp.kind === 'volley') {
+        if (p.y > 0.5) it._air = true;
+        else if (it._air && p.y <= r + 0.05) {
+          it._air = false; const inC = Math.abs(p.x) < 9 && Math.abs(p.z) < 4.5, th = this.pl(it.thrower)?.team;
+          let win = -1; if (inC) win = p.x < 0 ? 1 : 0; else if (th === 0 || th === 1) win = 1 - th;
+          if (win >= 0) { this._scorePoint(win, inC ? 'Ball am Boden' : 'Aus'); this._resetBall(it, win === 0 ? -5 : 5, 0); }
+        }
+      }
+    }
+  }
+  _unused() {
   }
   addComponent(kind) {
     if (!this.auth) return; const p = this._aheadPoint();
@@ -291,6 +370,7 @@ export class Game {
     if (s.phase === 'play') {
       if (s.win.time > 0 && s.time > 0) { s.time = Math.max(0, s.time - dt); if (this.auth && s.time <= 0) this._timeout(); }
       this._enforce();
+      if (this.auth) this._sportUpdate();
     }
     if (this.auth) {
       for (const it of this.equip.items) if (it.kind === 'ball' && it.live && it.held) it.live = false;

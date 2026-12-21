@@ -96,3 +96,10 @@ Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man i
 
 ## Prellen
 Mit einem Ball in der Hand **Q** (iPad: Prellen-Button) drücken: Der Ball wird gedribbelt, du kannst dabei laufen. Zielen/Werfen beendet das Prellen, Q beendet es ebenfalls.
+
+## Ball schießen, Sport-Minigames
+- **Fußschuss:** Liegt ein Ball vor deinen Füßen, schießt **Q**, **Rechtsklick/K** oder der Schießen-Button ihn in Blickrichtung (Lauftempo und Blickwinkel geben Wucht und Höhe).
+- **Hochkant stehende Matten** sind jetzt feste Hindernisse für den Spieler.
+- **Neue Vorlagen** im Minigame-Menü: **Handball** (40×20 m, Tore, 6-m-Torraum-Kreis für Angreifer gesperrt, 3 Schritte), **Basketball** (Körbe zählen 2 Punkte, 2 Schritte) und **Volleyball** (Netz, Ball wird gepritscht statt gehalten, Punkt bei Bodenberührung/Aus).
+- **Schritte-Regel:** Mit Ball in der Hand nur 3 (Handball) bzw. 2 (Basketball) Schritte; erst Prellen (Q) setzt sie zurück. Prellen beenden und wieder anfangen = Doppelprellen, der Ball wird abgenommen.
+- **Ball rausprellen:** Wer sich einem Prellenden nähert und Linksklick/Q drückt, schlägt ihm den Ball weg.

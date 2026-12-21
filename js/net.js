@@ -10,7 +10,7 @@ export const NET_VERSION = 1;
 const TICK = 1 / 30;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const EDGE = ['actionDown', 'actionUp', 'dropPressed', 'unrollPressed', 'doorPressed', 'buildPressed', 'fixPressed', 'loosenPressed', 'catchPressed'];
+const EDGE = ['actionDown', 'actionUp', 'dropPressed', 'unrollPressed', 'doorPressed', 'buildPressed', 'fixPressed', 'loosenPressed', 'catchPressed', 'kickPressed', 'dribblePressed'];
 const NUM = ['rotatePressed', 'rotXPressed', 'rotZPressed'];
 const HELD = ['actionHeld', 'aimHeld'];
 
@@ -264,7 +264,7 @@ export class Net {
     rec.remote = { proxy, input, cam, dummy, inter, pose: null, f: {}, last: performance.now() };
     this._ensureAvatar(rec);
   }
-  _hookInteraction(inter) { inter.onThrow = (ball) => { ball.thrower = inter.pid; ball.live = true; inter.throwAt = performance.now(); }; inter.onCatch = (ball) => this.game?.onCatch(ball, inter.pid); }
+  _hookInteraction(inter) { inter.sport = () => this.game?.state?.sport || null; inter.onThrow = (ball) => { ball.thrower = inter.pid; ball.live = true; inter.throwAt = performance.now(); }; inter.onCatch = (ball) => this.game?.onCatch(ball, inter.pid); }
   _dropPeer(conn) {
     const id = conn.__pid; const rec = this.players.get(id); if (!rec) return;
     if (rec.remote) { rec.remote.inter.release?.(); this.world.removeBody(rec.remote.proxy); }

@@ -198,6 +198,8 @@ export class Interaction {
       else if (inp.unrollPressed && it.kind === 'runner') this.reroll(it, pick.hit.point);
       else if (inp.actionDown) this.grab(pick);
     }
+    if (this._trySteal(inp)) return;
+    this._tryKick(inp);
     if (!this.held && onSoft && !this.player.gym) this.context.gym = true;
     if (!this.held) for (const it of this.equip.items) if (it.kind === 'ball' && !it.held && it.body.position.distanceTo(this.camPos) < 5) { this.context.catch = true; break; }
     if (!this.held && this.player.grounded && this.extras) {
@@ -205,6 +207,34 @@ export class Interaction {
       for (const L of this.extras.ladders()) { const rel = { x: px - L.c.x, y: pz - L.c.y }; if (Math.abs(rel.x * L.n.x + rel.y * L.n.y) < 1.1 && Math.abs(rel.x * L.w.x + rel.y * L.w.y) < L.halfW + 0.4 && this.player.feetY < 1.8) { this.context.climb = true; break; } }
     }
     if (!this.held) { this.input.resetTouchGrab?.(); this.trail.visible = this.ring.visible = this.ring2.visible = this.hitMark.visible = false; }
+  }
+
+  /** Bodenball mit dem Fuß schießen: Q / Rechtsklick / Button, wenn ein Ball vor den Füßen liegt */
+  _tryKick(inp) {
+    const pl = this.player, px = pl.body.position.x, pz = pl.body.position.z;
+    const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw);
+    let best = null, bd = 1.5;
+    for (const it of this.equip.items) {
+      if (it.kind !== 'ball' || it.held) continue;
+      const p = it.body.position, r = BALLS[it.ballType].r;
+      if (p.y > pl.feetY + r + 0.45) continue;
+      const dx = p.x - px, dz = p.z - pz, d = Math.hypot(dx, dz); if (d > bd) continue;
+      if (d > 0.5 && (dx * fx + dz * fz) / d < 0.35) continue;   // nicht hinter dem Spieler
+      best = it; bd = d;
+    }
+    const edge = inp.aimHeld && !this._aimPrev; this._aimPrev = inp.aimHeld;
+    if (!best) return;
+    this.context.kick = true;
+    if (!(inp.kickPressed || edge) || pl.gym || pl.busy) return;
+    const b = best.body, run = Math.hypot(pl.body.velocity.x, pl.body.velocity.z);
+    const sp = 8 + run * 0.9 + 4;
+    const pitch = Math.max(0.12, Math.min(0.6, -this.player.pitch * 0.8 + 0.18));
+    const dx = this.camDir.x, dz = this.camDir.z, hl = Math.hypot(dx, dz) || 1;
+    b.wakeUp?.(); b.velocity.set(dx / hl * sp * Math.cos(pitch), sp * Math.sin(pitch), dz / hl * sp * Math.cos(pitch));
+    b.angularVelocity.set(-dz / hl * 6, 0, dx / hl * 6);
+    best.thrower = this.pid; best.live = true; this.onThrow?.(best);
+    this.sound.bounce(b.position, best.ballType, 6); this.sound.throwBall(b.position);
+    pl.dipV = (pl.dipV || 0) - 0.5; pl.kickT = 0.35;
   }
 
   // ------------------------------------------------------------------ Greifen
@@ -266,18 +296,32 @@ export class Interaction {
     this.player.carried?.add(b); (it.holders ||= new Set()).add(this); it.held = true; this.sound.grab(pick.hit.point);
   }
 
+  _sp() { return this.sport?.() || null; }
+  /** Volleyball: Ball nicht greifen, sondern pritschen/schlagen */
+  _bump(it) {
+    const now = performance.now(); if (now < (this._bumpT || 0)) return;
+    const pl = this.player, b = it.body, d = Math.hypot(b.position.x - this.camPos.x, b.position.y - this.camPos.y, b.position.z - this.camPos.z);
+    if (d > 2.8) return; this._bumpT = now + 380;
+    const hl = Math.hypot(this.camDir.x, this.camDir.z) || 1, high = b.position.y < 1.3;
+    const sp = 7.5 + Math.hypot(pl.body.velocity.x, pl.body.velocity.z) * 0.3 + (pl.grounded ? 0 : 3);   // Sprungschlag (Schmetterball) kräftiger
+    const up = pl.grounded ? (high ? 7.4 : 6.2) : 2.0 - this.camDir.y * 6;
+    b.wakeUp?.(); b.velocity.set(this.camDir.x / hl * sp, up, this.camDir.z / hl * sp); b.angularVelocity.set(0, 0, 0);
+    it.thrower = this.pid; it.live = true; this.onThrow?.(it); this.sound.bounce(b.position, it.ballType, 5);
+  }
   _holdBall(it) {
-    const b = it.body;
+    if (this._sp()?.noHold) { this._bump(it); this.catchUntil = 0; return; }
+    if (performance.now() < (this.noGrabUntil || 0)) return;
+    const b = it.body; it.holder = this;
     b.type = CANNON.Body.KINEMATIC; b.mass = 0; b.updateMassProperties(); b.collisionResponse = false;
     b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
     it.held = true;
-    this.held = { item: it, mode: 'ball', t0: performance.now(), needRelease: true, charge: 0, aimT: 0 };
+    this.held = { item: it, mode: 'ball', t0: performance.now(), needRelease: true, charge: 0, aimT: 0, steps: 0, sx: this.player.body.position.x, sz: this.player.body.position.z, hadDribble: false };
     this.sound.grab(b.position);
   }
 
   release(vel = null) {
     const h = this.held; if (!h) return;
-    const it = h.item, b = it.body;
+    const it = h.item, b = it.body; if (it.holder === this) { it.holder = null; it.dribbling = false; }
     this.player.carried?.delete(b); it.holders?.delete(this); it.held = (it.holders?.size || 0) > 0;
     if (!it.held && b._mask0 !== undefined) b.collisionFilterMask = b._mask0;
     if (h.mode === 'ball') {
@@ -461,6 +505,17 @@ export class Interaction {
     this.context.dribble = true;
     if (inp.dribblePressed) { h.dribble = !h.dribble; h.dph = 0; h.dnext = 0; if (h.dribble) this.toast?.('Prellen – Q / Button zum Beenden'); }
     if (aimInput) h.dribble = false;
+    const sp = this._sp();
+    if (sp && sp.steps) {
+      if (inp.dribblePressed && !h.dribble && h.hadDribble) { this._violation('Doppelt gespielt!'); return; }   // Prellen beendet und wieder begonnen
+      if (h.dribble) { h.hadDribble = true; h.steps = 0; h.sx = this.player.body.position.x; h.sz = this.player.body.position.z; }
+      else {
+        const px = this.player.body.position.x, pz = this.player.body.position.z, mv = Math.hypot(px - h.sx, pz - h.sz);
+        if (mv > 0.8) { h.steps++; h.sx = px; h.sz = pz; if (h.steps === sp.steps) this.toast?.(`Letzter Schritt! (${sp.steps} erlaubt)`); }
+        if (h.steps > sp.steps) { this._violation('Schritte!'); return; }
+      }
+    }
+    it.dribbling = !!h.dribble;
     if (aimInput) h.charge = Math.min(1, h.charge + dt / 1.05); else if (h.charge > 0 && !aimInput) { this._throw(); return; }
     const k = clamp(h.charge * 3, 0, 1);
     const pos = this._handPos(k);
@@ -490,6 +545,28 @@ export class Interaction {
     this.hands = { right: { pos: handP, weight: 1, grip: 0.3 },
       left: { pos: pos.clone().addScaledVector(this.camRight, -r * 1.3).addScaledVector(this.camDir, -0.02).addScaledVector(this.camUp, -r * 0.2), weight: aimInput ? 0 : 1 } };
     if (aimInput) { this._preview(it, h.charge); } else this.trail.visible = this.ring.visible = this.ring2.visible = this.hitMark.visible = false;
+  }
+  _violation(msg) {
+    const h = this.held; if (!h) return; this.toast?.(msg); this.noGrabUntil = performance.now() + 2200;
+    this.release({ v: new CANNON.Vec3(0, 0.5, 0), w: new CANNON.Vec3(0, 0, 0) }); this.onViolation?.(msg);
+  }
+  /** Gegner schlägt dem Prellenden den Ball weg */
+  stolenBy(thief, it) {
+    if (!this.held || this.held.item !== it) return;
+    const b = it.body, dx = b.position.x - thief.camPos.x, dz = b.position.z - thief.camPos.z, d = Math.hypot(dx, dz) || 1;
+    this.noGrabUntil = performance.now() + 1200; this.toast?.('Ball weggeschlagen!');
+    this.release({ v: new CANNON.Vec3(dx / d * 3.5, 2.5, dz / d * 3.5), w: new CANNON.Vec3(0, 0, 0) });
+  }
+  _trySteal(inp) {
+    const sp = this._sp(); if (!sp?.steal || !(inp.actionDown || inp.kickPressed) || this.held) return false;
+    const fx = this.camDir.x, fz = this.camDir.z, fl = Math.hypot(fx, fz) || 1;
+    for (const it of this.equip.items) {
+      if (it.kind !== 'ball' || !it.dribbling || !it.holder || it.holder === this) continue;
+      const p = it.body.position, dx = p.x - this.camPos.x, dz = p.z - this.camPos.z, d = Math.hypot(dx, dz);
+      if (d > 1.6 || p.y > 1.15 || (dx * fx + dz * fl * 0 + dz * fz) / (d * fl) < 0.2) continue;
+      it.holder.stolenBy(this, it); this.sound.grab(p); return true;
+    }
+    return false;
   }
   _launch(it, charge) {
     const r = BALLS[it.ballType].r;
