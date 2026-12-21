@@ -75,6 +75,12 @@
   body.editor .tbtn, body.editor #crosshair-hint { display: none !important; }
   body.editor .tbtn[data-act="build"] { display: flex !important; }
   body.editor #buildbadge { display: block; background: rgba(90,200,140,.92); }
+  #settings { margin: 10px 0; display: grid; gap: 6px; font-size: 14px; text-align: left; }
+  #settings label { display: grid; grid-template-columns: 90px 1fr 42px; align-items: center; gap: 8px; }
+  #settings input[type=range] { width: 100%; touch-action: pan-x; }
+  #menu-btn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 13; display: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(20,26,36,.55); color: #fff; font-size: 22px; touch-action: manipulation; }
+  body.touch.started #menu-btn { display: block; }
+  body.editor #menu-btn { display: none !important; }
   #buildbadge { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px; background: rgba(255,196,50,.9); color: #1a1405; font: 600 13px system-ui, sans-serif; display: none; z-index: 12; pointer-events: none; }
   body.build #buildbadge { display: block; }
   #quality { margin: 4px 0 6px; font-size: 13.5px; color: #9aa6b6; } #quality button { margin: 0 3px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.3); background: transparent; color: #dfe5ee; cursor: pointer; font-size: 13.5px; } #quality button.on { background: #f2f4f7; color: #11161d; font-weight: 700; }
@@ -170,16 +176,24 @@
   </div>
 </div>
 
+<button id="menu-btn" aria-label="Menü">☰</button>
 <div id="start">
   <div class="card">
     <h1>Sporthalle Sandbox</h1>
     <p class="sub">Geräteräume öffnen, Matten ziehen, Bälle werfen, Turnen.</p>
     <button class="go" id="go" disabled>Lädt …</button>
     <div id="mp"><input id="mp-name" type="text" maxlength="16" placeholder="Dein Name" autocomplete="off"><button id="mp-host" disabled>Lobby erstellen</button><input id="mp-code" type="text" maxlength="5" placeholder="CODE" autocomplete="off"><button id="mp-join" disabled>Beitreten</button><div id="mp-msg"></div></div>
+    <div id="settings"><b>Empfindlichkeit</b>
+      <label>Maus <input type="range" min="0.3" max="3" step="0.05" data-sens="mouse"><output></output></label>
+      <label>Touch <input type="range" min="0.3" max="3" step="0.05" data-sens="touch"><output></output></label>
+      <label>Pfeiltasten <input type="range" min="0.3" max="3" step="0.05" data-sens="keys"><output></output></label></div>
     <div id="quality">Grafik: <button data-q="low">Niedrig</button><button data-q="medium">Mittel</button><button data-q="high">Hoch</button></div>
     <div id="bar"><i></i></div>
     <table class="pc">
       <tr><td>W A S D · Shift</td><td>Gehen · Laufen</td></tr>
+      <tr><td>Pfeiltasten</td><td>Umsehen (Empfindlichkeit unten einstellbar) – auch am iPad mit Tastatur</td></tr>
+      <tr><td>Enter · K</td><td>wie Linksklick · wie Rechtsklick (halten = zielen/aufladen) – für Tastatur ohne Maus</td></tr>
+      <tr><td>Esc · ☰</td><td>Menü / Einstellungen (auch am iPad)</td></tr>
       <tr><td>Leertaste</td><td>Springen (auf Matten federnd, gedrückt halten = höher)</td></tr>
       <tr><td>Linksklick</td><td>Greifen/Ziehen (gedrückt halten) · Tor öffnen · Ball aufnehmen</td></tr>
       <tr><td>R / Mausrad</td><td>Gehaltenes Objekt drehen (R = 45°)</td></tr>

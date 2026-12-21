@@ -83,8 +83,16 @@ world.addEventListener('preStep', () => { if (net.isClient) return; for (const i
 // ---------------------------------------------------------------- Start / Eingabe
 const goBtn = $('go'), bar = $('bar').firstElementChild;
 const startOverlay = $('start');
+let menuOpen = false;
+function openMenu() { if (!input.started || ui?.open) return; menuOpen = true; input.keys.clear(); input.actionHeld = input.aimHeld = false; startOverlay.style.display = 'flex'; goBtn.textContent = 'Weiter'; document.exitPointerLock?.(); }
+input.onMenuKey = () => { if (menuOpen) start(); else openMenu(); };
+$('menu-btn').addEventListener('click', () => openMenu());
+for (const el of document.querySelectorAll('#settings input[data-sens]')) {
+  const k = el.dataset.sens, out = el.nextElementSibling; el.value = input.mul[k]; out.textContent = '×' + (+el.value).toFixed(1);
+  el.addEventListener('input', () => { input.mul[k] = +el.value; out.textContent = '×' + (+el.value).toFixed(1); input.saveSens(); });
+}
 function start() {
-  sound.init(); input.started = true; document.body.classList.add('started'); startOverlay.style.display = 'none';
+  menuOpen = false; sound.init(); input.started = true; document.body.classList.add('started'); startOverlay.style.display = 'none';
   if (!input.isTouch) canvas.requestPointerLock?.();
   canvas.focus();
 }
@@ -144,7 +152,8 @@ function ballReturn(dt) {
 
 function frame() {
   const _now = performance.now(); const dt = Math.min((_now - _last) / 1000, 0.05); _last = _now;
-  const active = input.started && !ui?.open && (input.locked || input.isTouch || params.has('free'));
+  const active = input.started && !menuOpen && !ui?.open && (input.locked || input.isTouch || params.has('free'));
+  if (active) input.keyLook(dt);
   if (active && input.buildPressed) { input.buildPressed = false; if (net.isClient) toast('Nur der Host kann bauen'); else setStage((bstage + 1) % 3); }
   if (editor.active && !(active || params.has('free'))) { editor.exit(); bstage = 0; document.body.classList.remove('build'); }
   if (editor.active) {

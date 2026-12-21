@@ -17,6 +17,9 @@ export class Input {
     this.keys = new Set();
     this.sens = 0.0022;
     this.touchSens = 0.0048;
+    this.keyTurn = 1.9;                     // rad/s bei Pfeiltasten (Faktor 1)
+    this.mul = { mouse: 1, touch: 1, keys: 1 };
+    try { Object.assign(this.mul, JSON.parse(localStorage.getItem('sh_sens') || '{}')); } catch (_) {}
     this.touchGrab = false;
     this._joy = null; this._look = null;
     this.onFirstGesture = null;
@@ -32,6 +35,9 @@ export class Input {
       switch (e.code) {
         case 'Space': this.jumpPressed = true; this.jumpHeld = true; e.preventDefault(); break;
         case 'KeyR': this.rotatePressed += e.shiftKey ? -1 : 1; break;
+        case 'Enter': if (this.started) { if (!this.actionHeld) this.actionDown = true; this.actionHeld = true; e.preventDefault(); } break;   // = Linksklick
+        case 'KeyK': this.aimHeld = true; break;                                                                                                // = Rechtsklick
+        case 'Escape': if (this.isTouch) this.onMenuKey?.(); break;
         case 'KeyG': this.dropPressed = true; break;
         case 'KeyE': this.doorPressed = true; this.climbPressed = true; break;
         case 'KeyB': this.buildPressed = true; break;
@@ -48,7 +54,7 @@ export class Input {
       }
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Space') this.jumpHeld = false; });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Space') this.jumpHeld = false; if (e.code === 'Enter' && this.actionHeld) { this.actionHeld = false; this.actionUp = true; } if (e.code === 'KeyK') this.aimHeld = false; });
     addEventListener('blur', () => { this.keys.clear(); this.jumpHeld = false; this.actionHeld = false; this.aimHeld = false; });
   }
 
@@ -71,7 +77,7 @@ export class Input {
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      this.lookDX += e.movementX * this.sens; this.lookDY += e.movementY * this.sens;
+      this.lookDX += e.movementX * this.sens * this.mul.mouse; this.lookDY += e.movementY * this.sens * this.mul.mouse;
     });
     addEventListener('wheel', (e) => { if (this.locked) { this.rotatePressed += Math.sign(e.deltaY) * 0.34; e.preventDefault(); } }, { passive: false });
   }
@@ -109,7 +115,7 @@ export class Input {
         this.move.x = Math.sin(a) * k; this.move.y = Math.cos(a) * k;
         this.sprint = m > 0.92;
       } else if (this._look && e.pointerId === this._look.id) {
-        this.lookDX += (e.clientX - this._look.x) * this.touchSens; this.lookDY += (e.clientY - this._look.y) * this.touchSens;
+        this.lookDX += (e.clientX - this._look.x) * this.touchSens * this.mul.touch; this.lookDY += (e.clientY - this._look.y) * this.touchSens * this.mul.touch;
         this._look.x = e.clientX; this._look.y = e.clientY;
       }
     });
@@ -172,11 +178,19 @@ export class Input {
   axes() {
     if (this.isTouch && (this.move.x || this.move.y)) return { x: this.move.x, y: this.move.y };
     const k = this.keys;
-    const x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    const y = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
     const len = Math.hypot(x, y) || 1;
     return { x: x / len * Math.abs(x), y: y / len * Math.abs(y) };
   }
+  /** Pfeiltasten drehen die Kamera (für iPad-Tastatur ohne Maus); Faktor in den Einstellungen */
+  keyLook(dt) {
+    const k = this.keys, r = this.keyTurn * this.mul.keys * dt;
+    const x = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0), y = (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0);
+    // lookDY positiv = nach unten (wie Mausbewegung nach unten)
+    this.lookDX += x * r; this.lookDY += y * r * 0.8;
+  }
+  saveSens() { try { localStorage.setItem('sh_sens', JSON.stringify(this.mul)); } catch (_) {} }
   isSprinting() { return this.sprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
 
   endFrame() {

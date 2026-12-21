@@ -88,3 +88,8 @@ Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man i
 - **Dunking:** Ball voll aufladen, vor dem Korb (1,2–4,8 m, Blick zum Korb) Leertaste → Sprung, Seitenkamera wie beim Turnen, Ball wird von oben durch den Ring gedrückt (zählt als Korbtreffer, nur für Host/Einzelspieler).
 - Wurfvorschau simuliert jetzt auch die Ringkante (Rand-Treffer werden rot markiert, Korb nur grün bei echtem Durchgang); flache Anflüge werden vom Assist leicht steiler gemacht.
 - **Mehrspieler flüssiger:** Das Laufen wird beim Client weiterhin lokal berechnet (kein Warten auf den Host). Mitspieler-Avatare werden jetzt per Snapshot-Interpolation (~100 ms Puffer, 30 Hz) animiert statt per Nachziehen; Mitspieler sind per weicher Körpertrennung fest (keine Physik-Kollision mehr, die den eigenen Körper ruckeln lässt); weit entfernte Avatare werden mit reduzierter Rate animiert.
+
+## iPad mit Tastatur
+- **Pfeiltasten** drehen den Blick, **WASD** bewegt (Leertaste springen, Shift sprinten).
+- **Enter** = Linksklick (greifen/werfen/fangen), **K** = Rechtsklick (zielen). **R** dreht weiterhin das gehaltene Objekt.
+- **Esc** oder der **☰-Button** öffnet das Menü; dort stellst du die Empfindlichkeit (Maus, Touch, Pfeiltasten) per Schieberegler ein. Die Werte werden gespeichert.
