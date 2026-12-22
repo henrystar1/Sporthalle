@@ -117,7 +117,8 @@ export class Player {
     // Sprung
     if (input.jumpPressed || (input.jumpHeld && this.onSoft)) {
       if (this.grounded && !this.gym) {
-        if (this.onSoft) { this.bounceBoost = input.jumpHeld ? Math.min(PLAYER.jumpSoftMax - PLAYER.jumpSoft, this.bounceBoost + 0.0) : 0; this.vy = PLAYER.jumpSoft + this.bounceBoost; this.dipV += 0.8; }
+        if (this.surf?.userData?.kind === 'trampoline') { this.vy = 9.2; this.dipV += 0.9; }
+        else if (this.onSoft) { this.bounceBoost = input.jumpHeld ? Math.min(PLAYER.jumpSoftMax - PLAYER.jumpSoft, this.bounceBoost + 0.0) : 0; this.vy = PLAYER.jumpSoft + this.bounceBoost; this.dipV += 0.8; }
         else this.vy = PLAYER.jump;
         this.grounded = false; this.sound.jump(this._feetPos(), this.onSoft);
       }
@@ -156,7 +157,9 @@ export class Player {
           this.dipV -= impact * (soft ? 0.55 : 0.18);
           if (impact > 1.6) this.sound.land(this._feetPos(), impact, soft);
           if (soft && impact > 2) this.bounceBoost = Math.min(PLAYER.jumpSoftMax - PLAYER.jumpSoft, this.bounceBoost + impact * 0.07); else if (!soft) this.bounceBoost = 0;
-          if (soft && impact > 2.5 && input.jumpHeld) { /* nächster Sprung im selben Frame durch pre() */ }
+          if (g.body?.userData?.kind === 'trampoline' && impact > 1.2) {   // Trampolin: Schwung wird zurückgegeben, mit Sprungtaste höher
+            this.vy = Math.min(11.5, impact * 0.93 + (input.jumpHeld ? 2.4 : 0)); this.grounded = false; this.dipV += 0.9; this.sound.jump(this._feetPos(), true);
+          }
         }
       }
     }

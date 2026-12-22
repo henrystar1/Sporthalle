@@ -71,7 +71,7 @@ export class Interaction {
   _pick() {
     this._camera();
     const targets = [];
-    for (const it of this.equip.items) if (!it.held || (TWO_CARRY.has(it.kind) && it.holders && !it.holders.has(this) && it.holders.size < 2)) targets.push(it.mesh);
+    for (const it of this.equip.items) if (it.noPick) continue; else if (!it.held || (TWO_CARRY.has(it.kind) && it.holders && !it.holders.has(this) && it.holders.size < 2)) targets.push(it.mesh);
     for (const d of this.hall.doors) targets.push(d.group);
     this.rc.set(this.camPos, this.camDir); this.rc.far = PLAYER.reach + 0.8;
     const hits = this.rc.intersectObjects(targets, true).filter(h => h.object.isMesh && (h.object.visible));

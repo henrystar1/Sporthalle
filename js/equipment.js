@@ -251,13 +251,13 @@ export class Equipment {
       this.makeBallCart({ x: bc.x, y: P.CART.deckY - 0.02, z: cz }, 0);
       bc.mix.forEach((t, i) => {
         const col = i % 3, row = Math.floor(i / 3);
-        this.makeBall(t, { x: bc.x - 0.2 + col * 0.2, y: 0.4 + row * 0.25, z: cz - 0.2 + (i % 2) * 0.25 });
+        this.makeBall(t, { x: bc.x - 0.27 + col * 0.27, y: 0.3 + row * 0.27, z: cz - 0.14 + (i % 2) * 0.28 });
       });
     }
-    const rz = zBack + 0.34, rx = gB + 2.45;
-    this.makeRoll({ x: rx, y: P.ROLL.r + 0.002, z: rz }, 0);
-    this.makeRoll({ x: rx, y: P.ROLL.r + 0.002, z: rz + P.ROLL.r * 2 + 0.03 }, 0);
-    this.makeRoll({ x: rx, y: P.ROLL.r * 2 + 0.2, z: rz + P.ROLL.r + 0.015 }, 0);
+    const rr = P.ROLL.r, rd = rr * 2 + 0.04, rz = zBack + 0.34, rx = gB + 1.5;   // zwei Rollen unten, eine in der Mulde darüber
+    this.makeRoll({ x: rx, y: rr + 0.002, z: rz }, 0);
+    this.makeRoll({ x: rx, y: rr + 0.002, z: rz + rd }, 0);
+    this.makeRoll({ x: rx, y: rr + 0.002 + Math.sqrt((rr * 2 + 0.01) ** 2 - (rd / 2) ** 2) + 0.004, z: rz + rd / 2 }, 0);
     // C und Erweiterungen: siehe equipment2.js (Extras.stock)
   }
 }

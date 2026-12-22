@@ -500,6 +500,39 @@ export class Extras {
     }
     return this._reg('beam', body, shadow(g), { name: 'Schwebebalken', fixable: true, horizontal: true, _m0: 60 });
   }
+  /** Trampolin 1,5 × 1,5 m: Sprungtuch auf Federrahmen, Spieler werden hoch geschleudert (siehe player.js) */
+  makeTrampoline(pos, yaw = 0) {
+    const body = this._body(45, this.world.M.soft, pos, { lin: 0.3, ang: 0.8 });
+    body.addShape(new CANNON.Box(V(0.78, 0.2, 0.78)));
+    body.quaternion.setFromEuler(0, yaw, 0); body.collisionFilterGroup = P.GROUP.LOW;
+    body.userData = { surface: 'soft', kind: 'trampoline', sfx: 'mat' }; this.world.addBody(body);
+    const g = new THREE.Group(), steel = this.metal, blue = std({ color: 0x1f4fa3, roughness: 0.7 });
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.02, 1.3), std({ color: 0x15171a, roughness: 0.95 })); bed.position.y = 0.19; g.add(bed);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.07, 1.56), blue); pad.position.y = 0.165; g.add(pad);
+    const hole = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.075, 1.3), std({ color: 0x15171a, roughness: 0.95 })); hole.position.y = 0.17; g.add(hole);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.004, 1.3), std({ color: 0x0c0d10, roughness: 0.9 })); top.position.y = 0.204; g.add(top);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.13, 10), steel); l.position.set(sx * 0.66, 0.065, sz * 0.66); g.add(l); }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; }
+    g.position.y = -0.2; const wrap = new THREE.Group(); wrap.add(g);
+    return this._reg('trampoline', body, shadow(wrap), { name: 'Trampolin', _m0: 45 });
+  }
+  /** Hütchen (30 cm). cup=1: mit Ring oben, auf dem ein Ball stabil liegen bleibt (Kastenturm-Spiel) */
+  makeCone(pos, cup = 0) {
+    const body = this._body(cup ? 0.45 : 0.3, this.world.M.wood, pos, { lin: 0.05, ang: 0.3 });
+    body.addShape(new CANNON.Box(V(0.11, 0.006, 0.11)), V(0, -0.144, 0));
+    body.addShape(new CANNON.Box(V(0.075, 0.04, 0.075)), V(0, -0.10, 0));
+    body.addShape(new CANNON.Box(V(0.055, 0.04, 0.055)), V(0, -0.02, 0));
+    body.addShape(new CANNON.Box(V(0.04, 0.04, 0.04)), V(0, 0.06, 0));
+    body.addShape(new CANNON.Box(V(0.028, 0.03, 0.028)), V(0, 0.12, 0));
+    if (cup) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; body.addShape(new CANNON.Box(V(0.02, 0.02, 0.02)), V(Math.cos(a) * 0.062, 0.17, Math.sin(a) * 0.062)); }
+    body.userData = { surface: 'hard', kind: 'cone', sfx: 'wood' }; this.world.addBody(body);
+    const g = new THREE.Group(), orange = new THREE.MeshStandardMaterial({ color: 0xff6a13, roughness: 0.55 }), white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.55 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.22), orange); base.position.y = -0.144; g.add(base);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.085, 0.29, 20), orange); cone.position.y = 0; g.add(cone);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0475, 0.0615, 0.05, 20), white); band.position.y = 0.01; g.add(band);
+    if (cup) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.02, 8, 24), orange); ring.rotation.x = Math.PI / 2; ring.position.y = 0.17; g.add(ring); }
+    return this._reg('cone', body, shadow(g), { name: 'Hütchen', _m0: cup ? 0.45 : 0.3 });
+  }
   /** Turnbank (Langbank): 2,4 m, 42 cm hoch – zum Draufstehen/Sitzen, Ausscheide-Bank bei Spielen */
   makeBench(pos, yaw = 0) {
     const body = this._body(22, this.world.M.wood, pos, { ang: 0.6 });
@@ -650,10 +683,16 @@ export class Extras {
     for (let i = 0; i < 4; i++) this.makeSwing(4.5 + i * 0.9);
     // A: Seitenmattenwagen
     this.makeSideMatCart({ x: gA, y: P.CART.deckY - 0.1, z: zB + 5.9 }, 0);
-    // B: Pfosten, Reckstangen, Netzrollen
-    for (let i = 0; i < 4; i++) { const p = this.makePost({ x: gB + 0.3 + i * 0.2, y: 0.045, z: zB + 3.6 }); p.body.quaternion.setFromEuler(Math.PI / 2, 0, 0); }
-    for (let i = 0; i < 2; i++) this.makeBar({ x: gB + 0.3, y: 0.03 + i * 0.04, z: zB + 5.3 + i * 0.0 }, Math.PI / 2 - 1.5707963);
-    for (let i = 0; i < 2; i++) this.makeNetRoll({ x: gB - 1.9 + i * 0.4, y: 0.13, z: zB + 4.6 });
+    // B: Regale links/rechts (feste Bretter): Netzrollen links, Pfosten und Reckstangen rechts – alles längs der Regale, ohne sich zu berühren
+    const sx = 3.37, sz = zB + 3.8, shelfTop = (y) => y + 0.02;
+    for (const s of [-1, 1]) for (const y of [0.9, 1.8, 2.6]) {
+      const sb = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0, material: this.world.M.wood });
+      sb.addShape(new CANNON.Box(V(0.225, 0.02, 3.4))); sb.position.set(gB + s * sx, y, sz); this.world.addBody(sb);
+    }
+    for (let i = 0; i < 4; i++) { const p = this.makePost({ x: gB + sx - 0.17 + i * 0.1, y: shelfTop(0.9) + 0.045, z: sz }); p.body.quaternion.setFromEuler(Math.PI / 2, 0, 0); }
+    for (let i = 0; i < 2; i++) this.makeBar({ x: gB + sx - 0.1 + i * 0.2, y: shelfTop(1.8) + 0.04, z: sz }, Math.PI / 2);
+    for (let i = 0; i < 2; i++) { const n = this.makeNetRoll({ x: gB - sx - 0.12 + i * 0.26, y: shelfTop(0.9) + 0.115, z: sz }); n.body.quaternion.setFromEuler(Math.PI / 2, 0, 0); }
+    this.makeTrampoline({ x: 12, y: 0.21, z: 9.5 }, 0); this.makeTrampoline({ x: 14.2, y: 0.21, z: 9.5 }, 0);
     // C: Torwagen mit zwei Toren, großer Kasten, kleine Kästen, Balken, Barren
     const gc = this.makeGoalCart({ x: gC, y: P.CART.deckY - 0.1, z: zB + 2.3 }, 0);
     const mk = (slot, yaw) => { const g = this.equip.makeGoal({ x: 0, y: 5, z: 0 }, yaw); this._lock(gc, slot, g); };
@@ -665,7 +704,7 @@ export class Extras {
     // Mehr große Kästen (A, B, C) und Bänke (A)
     this.makeBigBox({ x: gC - 2.2, y: 0.17, z: zB + 1.35 }, 0);
     this.makeBigBox({ x: gA + 1.8, y: 0.17, z: zB + 0.55 }, 0); this.makeBigBox({ x: gA + 1.8, y: 0.17, z: zB + 1.4 }, 0, { segs: 3 });
-    this.makeBigBox({ x: gB + 1.8, y: 0.17, z: zB + 0.55 }, 0); this.makeBigBox({ x: gB + 1.8, y: 0.17, z: zB + 1.4 }, 0, { segs: 3 });
+    this.makeBigBox({ x: gB + 2.0, y: 0.17, z: zB + 3.4 }, 0); this.makeBigBox({ x: gB + 2.0, y: 0.17, z: zB + 4.3 }, 0, { segs: 3 });
     for (let i = 0; i < 4; i++) this.makeBench({ x: gA - 1.6, y: 0.215, z: zB + 0.4 + i * 0.4 }, 0);
   }
 }

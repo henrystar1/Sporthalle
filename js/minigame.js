@@ -72,6 +72,7 @@ export class Game {
     for (const p of all) p.status = 'in';
     const s = this.state; s.scores = [0, 0]; s.time = s.win.time || 0; s.winner = null; s.phase = 'play'; s.msg = '';
     for (const p of all) this._toStart(p);
+    this._resetTowers();
     this.pushPlayers(); this.changed(); this.say('Los geht\u2019s!');
   }
   end(winner = -1) {
@@ -243,9 +244,35 @@ export class Game {
   removeRule(i) { this.state.rules.splice(i, 1); this.changed(); }
 
   // ------------------------------------------------------------------ Vorlagen & Bausteine
-  clearSpawned() { for (const it of this.spawned) if (this.equip.items.includes(it)) this.equip.remove(it); this.spawned = []; for (const b of this._bodies || []) this.equip.world.removeBody(b); this._bodies = []; }
+  clearSpawned() { this._towers = []; if (this.state) this.state.towers = []; for (const it of this.spawned) if (this.equip.items.includes(it)) this.equip.remove(it); this.spawned = []; for (const b of this._bodies || []) this.equip.world.removeBody(b); this._bodies = []; }
   addBalls(n = 2, type = 'volleyball', x = 0, z = 0) { if (!this.auth) return; for (let i = 0; i < n; i++) this.spawned.push(this.equip.makeBall(type, { x: x + (i - (n - 1) / 2) * 0.5, y: 1.0 + i * 0.25, z })); }
   addBench(x = 0, z = 0, yaw = 0) { if (!this.auth) return; this.spawned.push(this.extras.makeBench({ x, y: 0.22, z }, yaw)); }
+  addTower(team, x, z) {
+    if (!this.auth) return; const E = this.extras;
+    const box = E.makeSmallBox({ x, y: 0.205, z }, 0), cone = E.makeCone({ x, y: 0.56, z }, 1), ball = this.equip.makeBall('basketball', { x, y: 0.88, z });
+    ball.noPick = true; this.spawned.push(box, cone, ball);
+    (this._towers ||= []).push({ team, x, z, box, cone, ball, down: false }); (this.state.towers ||= []).push({ team, x, z, down: false });
+  }
+  _resetTowers() {
+    for (const [i, t] of (this._towers || []).entries()) {
+      t.down = false; if (this.state.towers[i]) this.state.towers[i].down = false; t.ball.noPick = true;
+      for (const [it, y] of [[t.box, 0.205], [t.cone, 0.56], [t.ball, 0.88]]) { const b = it.body; b.position.set(t.x, y, t.z); b.quaternion.set(0, 0, 0, 1); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); }
+    }
+  }
+  /** Ball vom Kasten gefallen -> Gegner-Team (Angreifer) befreit alle Gefangenen und bekommt einen Punkt */
+  _towerUpdate() {
+    const s = this.state; if (!this._towers?.length || s.phase !== 'play') return;
+    for (const [i, t] of this._towers.entries()) {
+      if (t.down) continue; const p = t.ball.body.position;
+      if (t.ball.held || Math.hypot(p.x - t.x, p.z - t.z) > 0.3 || p.y < 0.7) {
+        t.down = true; t.ball.noPick = false; if (s.towers[i]) s.towers[i].down = true;
+        const att = 1 - t.team; s.scores[att]++;
+        for (const p2 of this._members(att, 'out')) this._free(p2);
+        this.say(`Turm von ${s.teams[t.team].name} gefallen – ${s.teams[att].name} ist frei! (${s.scores[att]}/3)`); this.changed();
+        if (s.scores[att] >= 3) this.end(att);
+      }
+    }
+  }
   addMattenberg(x = 0, z = 0) {
     if (!this.auth) return; const col = '#2a5db8', E = this.equip, h = 0.25;
     const layers = [[-1, 0, 1], [-0.5, 0.5], [0]];
@@ -281,6 +308,22 @@ export class Game {
           K('basket', { thrower: 'same', victimStatus: 'any', actions: [{ a: 'free', who: 'teamVictim', n: 99 }] }),
         ];
       }
+    }
+    if (name === 'kasten') {
+      // Kastenball: wie Völkerball, aber jedes Team verteidigt 3 Kästen mit Hütchen und Basketball. Fällt ein Ball runter, sind alle Gefangenen des Gegners (= Werfer-Team) frei.
+      s.teams = [{ name: 'Rot', color: A }, { name: 'Blau', color: B }];
+      s.zones = [
+        { type: 'pen', team: 0, label: 'Feld Rot', ...R(-16, -10, -0.5, 10) }, { type: 'pen', team: 1, label: 'Feld Blau', ...R(0.5, -10, 16, 10) },
+        { type: 'jail', team: 0, label: 'Gefängnis Rot', ...R(16.5, -9.5, 19.5, 9.5) }, { type: 'jail', team: 1, label: 'Gefängnis Blau', ...R(-19.5, -9.5, -16.5, 9.5) },
+      ].map(z => ({ id: Math.random().toString(36).slice(2, 7), ...z }));
+      s.rules = [
+        K('hit', { actions: [{ a: 'out', who: 'victim' }] }),
+        K('hit', { throwerStatus: 'out', actions: [{ a: 'free', who: 'thrower' }] }),
+        K('catch', { actions: [{ a: 'out', who: 'thrower' }, { a: 'free', who: 'teamVictim', n: 1 }] }),
+      ];
+      s.win = { type: 'lastTeam', score: 3, time: 600, by: 'active' };
+      this.addBalls(3, 'volleyball', 0, 0);
+      for (const t of [0, 1]) for (const z of [-6, 0, 6]) this.addTower(t, t === 0 ? -13 : 13, z);
     }
     if (name === 'huehner') {
       // Zwei Hälften, man wirft sich ab. Getroffene gehen auf die Bank im gegnerischen Feld; fängt man dort einen direkten Ball, ist man wieder frei.
@@ -374,6 +417,8 @@ export class Game {
     if (!this.auth) return; const p = this._aheadPoint();
     if (kind === 'mattenberg') this.addMattenberg(p.x, p.z); else if (kind === 'baelle') this.addBalls(2, 'volleyball', p.x, p.z);
     else if (kind === 'handbaelle') this.addBalls(2, 'handball', p.x, p.z);
+    else if (kind === 'trampolin') this.spawned.push(this.extras.makeTrampoline({ x: p.x, y: 0.25, z: p.z }, 0));
+    else if (kind === 'huetchen') { for (let i = 0; i < 5; i++) this.spawned.push(this.extras.makeCone({ x: p.x + (i - 2) * 0.5, y: 0.2, z: p.z }, 0)); }
     else if (kind === 'bank') this.addBench(p.x, p.z, this.player.yaw || 0);
     this.changed();
   }
@@ -384,7 +429,7 @@ export class Game {
     if (s.phase === 'play') {
       if (s.win.time > 0 && s.time > 0) { s.time = Math.max(0, s.time - dt); if (this.auth && s.time <= 0) this._timeout(); }
       this._enforce();
-      if (this.auth) { this._sportUpdate(); this._lostBalls(dt); }
+      if (this.auth) { this._sportUpdate(); this._lostBalls(dt); this._towerUpdate(); }
     }
     if (this.auth) {
       for (const it of this.equip.items) if (it.kind === 'ball' && it.live && it.held) it.live = false;

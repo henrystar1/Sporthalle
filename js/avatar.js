@@ -205,7 +205,7 @@ export class Avatar {
   update(dt, { speed, moveDir, airborne = 0, dip = 0, hands = {}, lookPitch = 0, pose = null, sprint = false }) {
     const L = this.L;
     // Phase des Schrittzyklus
-    const freq = speed < 0.2 ? 0 : 0.9 + speed * 0.33;
+    const freq = speed < 0.2 ? 0 : 0.8 + speed * 0.21;
     this.phase += dt * freq * Math.PI * 2;
     this.lastSpeed += (speed - this.lastSpeed) * Math.min(1, dt * 8);
     const sp = this.lastSpeed;
@@ -233,7 +233,7 @@ export class Avatar {
     let need = 0;
     const act = ['left', 'right'].map((k, i) => ({ h: hands[k], sx: i ? 0.2 : -0.2 })).filter(o => o.h && o.h.weight > 0.3);
     if (act.length && !stretch) {
-      for (let th = lean; th < 1.0; th += 0.05) {
+      for (let th = lean; th < lean + 0.28; th += 0.04) {
         let ok = true;
         for (const o of act) { const sh = pv.clone().add(rotL(th, V(o.sx, 0.48, 0))); if (sh.distanceTo(o.h.pos) > reachMax) { ok = false; break; } }
         need = th; if (ok) break;
@@ -249,7 +249,7 @@ export class Avatar {
     this.headVis.position.copy(this.head.position); this.headVis.rotation.x = -lookPitch * 0.5 - th * 0.4; this.headVis.position.y += 0.005;
 
     // ---- Beine
-    const stride = Math.min(0.5, 0.1 + sp * 0.075);
+    const stride = Math.min(0.58, 0.1 + sp * 0.1);
     const lift = Math.min(0.30, 0.04 + sp * 0.035);
     const legLen = (L.thigh + L.shin) * 0.996;
     for (const lg of this.legs) {
@@ -287,7 +287,7 @@ export class Avatar {
       const key = a.side < 0 ? 'left' : 'right';
       const shoulder = at(V(a.side * 0.2, 0.48, 0));
       // Ruhehaltung: locker neben dem Körper, Schwingen beim Laufen
-      const swing = Math.sin(this.phase + (a.side < 0 ? Math.PI : 0) + Math.PI) * Math.min(0.5, 0.05 + sp * 0.07);
+      const swing = Math.sin(this.phase + (a.side < 0 ? Math.PI : 0) + Math.PI) * Math.min(0.26, 0.03 + sp * 0.04);
       const idle = shoulder.clone().add(V(a.side * 0.035, -0.53 + Math.max(0, -lookPitch) * 0.1, -0.03 + moveDir.z * swing - (sp > 4 ? 0.12 : 0)));
       if (sp > 4) idle.y += 0.12;      // beim Rennen Arme anwinkeln
       let target = idle;

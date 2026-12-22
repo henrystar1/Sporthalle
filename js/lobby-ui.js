@@ -123,10 +123,10 @@ export class LobbyUI {
       const dis = play;
       kids.push(h('details', { open: true }, h('summary', {}, 'Vorlagen & Bausteine'),
         h('div', { class: 'btns' },
-          ...[['voelker', 'Völkerball'], ['huehner', 'Hühnerball'], ['panther', 'Pantherball'], ['handball', 'Handball'], ['basketball', 'Basketball'], ['volleyball', 'Volleyball'], ['leer', 'Leer']].map(([k, t]) => h('button', { class: s.tpl === k ? 'on' : '', disabled: dis, onclick: () => g.applyTemplate(k) }, t))),
+          ...[['voelker', 'Völkerball'], ['huehner', 'Hühnerball'], ['panther', 'Pantherball'], ['kasten', 'Kastenball'], ['handball', 'Handball'], ['basketball', 'Basketball'], ['volleyball', 'Volleyball'], ['leer', 'Leer']].map(([k, t]) => h('button', { class: s.tpl === k ? 'on' : '', disabled: dis, onclick: () => g.applyTemplate(k) }, t))),
         h('p', { class: 'dim' }, 'Vorlagen setzen Teams, Zonen, Regeln und Bälle – danach alles frei änderbar.'),
         h('div', { class: 'btns' },
-          h('button', { disabled: dis, onclick: () => g.addComponent('mattenberg') }, '+ Mattenberg'), h('button', { disabled: dis, onclick: () => g.addComponent('bank') }, '+ Bank'), h('button', { disabled: dis, onclick: () => g.addComponent('baelle') }, '+ 2 Volleybälle'),
+          h('button', { disabled: dis, onclick: () => g.addComponent('mattenberg') }, '+ Mattenberg'), h('button', { disabled: dis, onclick: () => g.addComponent('bank') }, '+ Bank'), h('button', { disabled: dis, onclick: () => g.addComponent('huetchen') }, '+ 5 Hütchen'), h('button', { disabled: dis, onclick: () => g.addComponent('trampolin') }, '+ Trampolin'), h('button', { disabled: dis, onclick: () => g.addComponent('baelle') }, '+ 2 Volleybälle'),
           h('button', { disabled: dis, onclick: () => g.addComponent('handbaelle') }, '+ 2 Handbälle'), h('button', { disabled: dis, onclick: () => { g.clearSpawned(); g.changed(); } }, 'Bausteine entfernen')),
         h('p', { class: 'dim' }, 'Bausteine erscheinen ein paar Meter vor dir. Alles andere baust du wie gewohnt mit B im Baumodus.')));
 

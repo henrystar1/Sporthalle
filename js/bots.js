@@ -134,7 +134,7 @@ export class Bots {
     const rect = this._rect(b), inR = (x, z) => x >= rect[0] && x <= rect[1] && z >= rect[2] && z <= rect[3];
     let goal = null, speed = 2.3 + 1.9 * skill, look = null, aim = false, tap = false, catchNow = false;
     b.cd -= dt; b.lockT = (b.lockT || 0) - dt; if (b.lockT <= 0 && b.aimErr !== undefined && b.charge <= 0 && !aimingNow(b)) b.aimErr = undefined; b.react -= dt; b.dodge -= dt;
-    const balls = this.equip.items.filter(i => i.kind === 'ball' && !i.held);
+    const balls = this.equip.items.filter(i => i.kind === 'ball' && !i.held && !i.noPick);
     let bumpBall = null;
     if (play && this.game.state.sport) {
       const o = this._sportAI(b, { rec, r, inter, held, rect, balls, L, skill, dt });
@@ -159,14 +159,17 @@ export class Bots {
       if (b.dodge > 0 && b.dvx !== undefined) { goal = { x: b.x + b.dvx * 3, z: b.z + b.dvz * 3 }; speed = 3.2 + 1.6 * skill; }
       else if (held && rec.status !== undefined) {
         // Ziel wählen und werfen
-        const tgt = foes.sort((a, c) => Math.hypot(a.pos.x - b.x, a.pos.z - b.z) - Math.hypot(c.pos.x - b.x, c.pos.z - b.z))[0];
+        let tgt = foes.sort((a, c) => Math.hypot(a.pos.x - b.x, a.pos.z - b.z) - Math.hypot(c.pos.x - b.x, c.pos.z - b.z))[0], ty = 1.45;
+        const towers = (this.game._towers || []).filter(t => !t.down && t.team !== rec.team);
+        if (b.goTower === undefined) b.goTower = Math.random() < 0.5;
+        if (towers.length && (b.goTower || !tgt)) { const t = towers.sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z))[0]; tgt = { pos: { x: t.x, z: t.z, vx: 0, vz: 0 } }; ty = 0.9; }
         if (tgt) {
           const d0 = Math.hypot(tgt.pos.x - b.x, tgt.pos.z - b.z), lead = L >= 2 ? Math.min(0.9, d0 / 13) * (0.25 + 0.18 * L) : 0, tx = tgt.pos.x + tgt.pos.vx * lead, tz = tgt.pos.z + tgt.pos.vz * lead, dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
-          look = { x: tx, z: tz, y: 1.45 }; b.aimErr ??= (Math.random() - 0.5) * (0.5 - 0.1 * L);
+          look = { x: tx, z: tz, y: ty }; b.aimErr ??= (Math.random() - 0.5) * (0.5 - 0.1 * L);
           const want = Math.atan2(-dx, -dz), err = Math.abs(wrap(want - b.yaw));
           if (d > 11) goal = { x: b.x + dx / d * 2, z: b.z + dz / d * 2 }, speed *= 0.8; // näher ran
-          if (b.charge > 0) { aim = true; b.charge -= dt; if (b.charge <= 0) { aim = false; b.cd = 1.2 - 0.18 * L + Math.random() * 0.8; b.lockT = 0.25; } }
-          else if (b.cd <= 0 && err < 0.2 && d < 18 && d > 1.2) { b.charge = Math.max(0.25, 0.4 + d / 40) * (1 - 0.15 * skill); b.charge0 = b.charge; aim = true; b.shotD = d; b.shotDy = 1.1 - 1.55; }
+          if (b.charge > 0) { aim = true; b.charge -= dt; if (b.charge <= 0) { aim = false; b.cd = 1.2 - 0.18 * L + Math.random() * 0.8; b.lockT = 0.25; b.goTower = undefined; } }
+          else if (b.cd <= 0 && err < 0.2 && d < 18 && d > 1.2) { b.charge = Math.max(0.25, 0.4 + d / 40) * (1 - 0.15 * skill); b.charge0 = b.charge; aim = true; b.shotD = d; b.shotDy = ty - 1.55; }
         } else if (b.charge > 0) { aim = false; b.charge = 0; }
         if (!goal) { // Position halten / leicht pendeln
           if (!b.wander || Math.hypot(b.wander.x - b.x, b.wander.z - b.z) < 0.5 || b.t > 2.5) { b.t = 0; b.wander = { x: rect[0] + Math.random() * (rect[1] - rect[0]), z: rect[2] + Math.random() * (rect[3] - rect[2]) }; }
@@ -228,7 +231,7 @@ export class Bots {
       r.input.tapO = [0, 0];
       if (!inter.held && b.cd <= 0.5) {   // Ball in Reichweite direkt aufheben (zuverlässiger als Zielen auf den Boden)
         let nb = null, nd = 1.7;
-        for (const it of this.equip.items) { if (it.kind !== 'ball' || it.held) continue; const p = it.body.position, d = Math.hypot(p.x - b.x, p.z - b.z); if (p.y < 1.2 && d < nd) { nd = d; nb = it; } }
+        for (const it of this.equip.items) { if (it.kind !== 'ball' || it.held || it.noPick) continue; const p = it.body.position, d = Math.hypot(p.x - b.x, p.z - b.z); if (p.y < 1.2 && d < nd) { nd = d; nb = it; } }
         if (nb) { inter._takeBall(nb); b.cd = 0.4 + Math.random() * 0.5; b.t = 0; }
       }
     }

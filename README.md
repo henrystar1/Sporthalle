@@ -117,3 +117,10 @@ Der Avatar hat jetzt geformte Gliedmaßen (Oberschenkel/Waden/Arme mit Gelenken)
 - **Gesichter:** jeder Name erzeugt ein eigenes Aussehen (Hautton, Haarfarbe/-stil, Augenfarbe, Brauen, Bartschatten), auch bei den anderen Spielern sichtbar.
 - **Hände & Wurf:** Oberkörper lehnt sich zum Greifen vor, damit die Hände Objekte berühren; der Wurf hat eine Nachschwung-Animation (auch für andere sichtbar).
 - **Bots** spielen Handball, Basketball und Volleyball (Prellen, Würfe, Pritschen, Verteidigen).
+
+## Kastenball, Hütchen, Trampolin, Garagen
+- **Kastenball** (Lobby-Vorlage): wie Völkerball, aber jedes Team verteidigt 3 Kästen mit Hütchen und Basketball. Fällt ein Ball runter, sind alle Gefangenen des Angreifer-Teams frei (+1 Punkt, 3 Punkte gewinnen). Fangen als aktiver Spieler befreit einen Gefangenen. Bälle, die hinter dem Gefängnis liegen bleiben, kommen nach 6 s zurück.
+- **Hütchen** (`+ 5 Hütchen` im Baumodus) und **Trampolin** (`+ Trampolin`, zwei stehen auch in der Halle; Sprungtaste halten = höher).
+- Garage B: Netzrollen links, Pfosten und Reckstangen rechts auf festen Regalbrettern; Bodenläufer als Pyramide, Bälle im Wagen ohne Überschneidungen.
+- Bots werfen auch auf Kästen, heben Bälle auf und verteilen sich.
+- Avatar: Oberkörper bleibt bei Ball/Prellen aufrecht (max. leichte Neigung), Armschwung beim Laufen ruhiger.
