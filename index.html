@@ -80,6 +80,20 @@
   #settings { margin: 10px 0; display: grid; gap: 6px; font-size: 14px; text-align: left; }
   #settings label { display: grid; grid-template-columns: 90px 1fr 42px; align-items: center; gap: 8px; }
   #settings input[type=range] { width: 100%; touch-action: pan-x; }
+  #dress { position: fixed; inset: 0; z-index: 60; display: none; background: rgba(8,10,14,.96); color: #e9edf3; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #dress.open { display: block; }
+  #dress .wrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; padding: 18px; max-width: 1000px; margin: 0 auto; }
+  #dress .col { flex: 1 1 320px; min-width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  #dress canvas.prev { width: 100%; max-width: 340px; aspect-ratio: 340/460; align-self: center; border-radius: 14px; background: radial-gradient(ellipse at 50% 30%, #2a3442, #121820); touch-action: none; cursor: grab; }
+  #dress h3 { margin: 6px 0 0; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: #9aa6b6; }
+  #dress .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+  #dress .row label { display: flex; gap: 6px; align-items: center; }
+  #dress input[type=color] { width: 44px; height: 32px; padding: 0; border: 1px solid #556; border-radius: 6px; background: none; }
+  #dress input[type=range] { flex: 1; min-width: 120px; }
+  #dress select, #dress button { padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08); color: #fff; font-size: 14px; cursor: pointer; }
+  #dress button.primary { background: #f2f4f7; color: #11161d; font-weight: 700; border: 0; }
+  #dress canvas.ed { width: 100%; max-width: 320px; background: #333; border-radius: 10px; touch-action: none; align-self: center; cursor: move; }
+  #dress .hint { font-size: 12px; color: #9aa6b6; }
   #menu-btn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(14px, env(safe-area-inset-right)) + 54px); z-index: 13; display: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(20,26,36,.55); color: #fff; font-size: 22px; touch-action: manipulation; }
   body.touch.started #menu-btn { display: block; }
   body.editor #menu-btn { display: none !important; }
@@ -182,12 +196,31 @@
   </div>
 </div>
 
+<div id="dress"><div class="wrap">
+  <div class="col"><canvas class="prev" id="dr-prev" width="680" height="920"></canvas><div class="hint" style="text-align:center">Ziehen zum Drehen</div></div>
+  <div class="col" style="max-width:520px">
+    <h3>Farben</h3>
+    <div class="row"><label>Trikot <input type="color" id="dr-shirt"></label><label>Hose <input type="color" id="dr-pants"></label><label>Socken <input type="color" id="dr-socks"></label><label>Schuhe <input type="color" id="dr-shoes"></label></div>
+    <h3>Design</h3>
+    <div class="row"><select id="dr-pattern"></select><label>Zweitfarbe <input type="color" id="dr-color2"></label></div>
+    <h3>Logo / Bild</h3>
+    <div class="row"><select id="dr-target"></select><button id="dr-logo-btn">Bild laden …</button><input type="file" id="dr-logo-file" accept="image/*" style="display:none"><button id="dr-logo-del">Entfernen</button></div>
+    <canvas class="ed" id="dr-ed" width="320" height="320"></canvas>
+    <div class="hint" style="text-align:center">Auf der Fläche ziehen = verschieben · Mausrad / zwei Finger = Größe</div>
+    <div class="row"><label style="flex:1">Größe <input type="range" id="dr-s" min="5" max="100" value="40"></label></div>
+    <div class="row"><label style="flex:1">Drehung <input type="range" id="dr-rot" min="-180" max="180" value="0"></label></div>
+    <div class="row"><label><input type="checkbox" id="dr-key"> Weißen Hintergrund entfernen</label><label><input type="checkbox" id="dr-tint"> Einfärben</label><input type="color" id="dr-tintc" value="#ffffff"></div>
+    <h3>PNG-Vorlage</h3>
+    <div class="row"><button id="dr-tpl">Beispiel-PNG (beschriftet)</button><button id="dr-save">Mein Design als PNG</button><button id="dr-imp">PNG importieren</button><input type="file" id="dr-imp-file" accept="image/png,image/jpeg,image/webp" style="display:none"><button id="dr-imp-del">Import entfernen</button></div>
+    <div class="hint">Die Vorlage hat die Felder BAUCH, RÜCKEN, ÄRMEL LINKS/RECHTS und HOSE. Bearbeite sie in einem Bildprogramm (Beschriftung löschen), importiere sie wieder – dann siehst du so aus. „Mein Design als PNG“ speichert alles genau an der richtigen Stelle.</div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="dr-done">Fertig</button><button id="dr-reset">Zurücksetzen</button></div>
+  </div></div></div>
 <button id="menu-btn" aria-label="Menü">☰</button>
 <div id="start">
   <div class="card">
     <h1>Sporthalle Sandbox</h1>
     <p class="sub">Geräteräume öffnen, Matten ziehen, Bälle werfen, Turnen.</p>
-    <button class="go" id="go" disabled>Lädt …</button>
+    <button class="go" id="go" disabled>Lädt …</button> <button id="dress-btn" style="padding:12px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font-size:15px;cursor:pointer;margin-left:6px">👕 Ankleidezimmer</button>
     <div id="mp"><input id="mp-name" type="text" maxlength="16" placeholder="Dein Name" autocomplete="off"><button id="mp-host" disabled>Lobby erstellen</button><label style="font-size:13px;display:flex;gap:4px;align-items:center"><input id="mp-public" type="checkbox" style="width:auto;padding:0"> öffentlich</label><input id="mp-code" type="text" maxlength="5" placeholder="CODE" autocomplete="off"><button id="mp-join" disabled>Beitreten</button><div id="mp-msg"></div></div>
     <div id="mp-status" style="display:none;gap:10px;align-items:center;justify-content:center;margin:8px 0"><span id="mp-stext"></span><button id="mp-leave">Lobby verlassen</button></div>
     <div id="mp-list"><div style="display:flex;gap:8px;align-items:center;justify-content:center;margin:6px 0"><b style="font-size:14px">Offene Lobbys</b><button id="mp-refresh" style="padding:2px 8px">⟳</button></div><div id="mp-lobbies" style="display:flex;flex-direction:column;gap:6px;font-size:13px"></div></div>

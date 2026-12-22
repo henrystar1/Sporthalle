@@ -15,6 +15,7 @@ import { Game } from './minigame.js';
 import { LobbyUI } from './lobby-ui.js';
 import { Editor } from './editor.js';
 import { Bots } from './bots.js';
+import { initDress } from './dress.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -208,6 +209,7 @@ ui = new LobbyUI({ game, net, input, canvas, startGame: start, editor, bots });
   try { nameEl.value = localStorage.getItem('sh_name') || ''; if (nameEl.value) player.avatar.setLook(nameEl.value); } catch (_) {}
   const jc = params.get('join'); if (jc) { codeEl.value = jc.toUpperCase(); }
   hostB.disabled = joinB.disabled = false;
+  initDress({ player, net, getName: () => nameEl.value.trim() || 'Spieler', toast });
   const nm = () => { const n = nameEl.value.trim() || 'Spieler'; try { localStorage.setItem('sh_name', n); } catch (_) {} net.myName = n; net.players.get(0).name = n; try { player.avatar.setLook(n); } catch (_) {} return n; };
   const run = async (b, fn) => { msg.textContent = ''; hostB.disabled = joinB.disabled = true; try { await fn(); start(); ui.toggle(true); } catch (e) { msg.textContent = e.message || String(e); } hostB.disabled = joinB.disabled = false; };
   goBtn.addEventListener('click', () => nm());

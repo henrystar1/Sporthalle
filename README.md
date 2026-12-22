@@ -124,3 +124,10 @@ Der Avatar hat jetzt geformte Gliedmaßen (Oberschenkel/Waden/Arme mit Gelenken)
 - Garage B: Netzrollen links, Pfosten und Reckstangen rechts auf festen Regalbrettern; Bodenläufer als Pyramide, Bälle im Wagen ohne Überschneidungen.
 - Bots werfen auch auf Kästen, heben Bälle auf und verteilen sich.
 - Avatar: Oberkörper bleibt bei Ball/Prellen aufrecht (max. leichte Neigung), Armschwung beim Laufen ruhiger.
+
+## Ankleidezimmer
+Im Startmenü (auch über Esc/☰): **👕 Ankleidezimmer** mit 3D-Vorschau (ziehen zum Drehen).
+- Farben für Trikot, Hose, Socken, Schuhe; Muster (Streifen, Brustband, zweigeteilt, Schärpe, Verlauf …) mit Zweitfarbe.
+- **Logo/Bild** auf Bauch, Rücken, Ärmel oder Hose: auf der Fläche ziehen = verschieben, Mausrad/zwei Finger/Regler = Größe, Drehung, weißen Hintergrund entfernen, Logo in beliebiger Farbe einfärben.
+- **PNG:** „Beispiel-PNG (beschriftet)“ lädt eine 1024×1024-Vorlage mit den Feldern BAUCH, RÜCKEN, ÄRMEL LINKS/RECHTS, HOSE; „Mein Design als PNG“ speichert das aktuelle Outfit (Logo an der richtigen Stelle); „PNG importieren“ setzt ein bearbeitetes PNG direkt als Outfit ein.
+- Das Outfit wird im Browser gespeichert und in Lobbys an alle Mitspieler übertragen. In Teamspielen zeigt das Trikot die Teamfarbe, Hose/Schuhe bleiben dein Outfit.

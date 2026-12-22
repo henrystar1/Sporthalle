@@ -1,4 +1,5 @@
 // Sichtbarer Ganzkörper-Avatar (Ego-Perspektive) mit Zwei-Knochen-IK für Arme und Beine
+import { REGIONS } from './kit.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -24,6 +25,26 @@ export function solveTwoBone(root, target, l1, l2, pole, out = new THREE.Vector3
   return out;
 }
 
+const _rg = (r, fu, fv) => [(r[0] + Math.min(1, Math.max(0, fu)) * r[2]) / 1024, 1 - (r[1] + Math.min(1, Math.max(0, fv)) * r[3]) / 1024];
+/** UV für Rumpf/Hose: vordere Dreiecke -> Bauch-Bereich, hintere -> Rücken-Bereich (Vorder- und Rückseite des Atlas) */
+function uvFrontBack(geo, rf, rb, hw, y0, y1) {
+  const g = geo.toNonIndexed(), pos = g.attributes.position, uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i += 3) {
+    const front = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) < 0;
+    for (let k = 0; k < 3; k++) {
+      const x = pos.getX(i + k), y = pos.getY(i + k), fv = (y1 - y) / (y1 - y0);
+      const [u, v] = front ? _rg(rf, (-x + hw) / (2 * hw), fv) : _rg(rb, (x + hw) / (2 * hw), fv);
+      uv[(i + k) * 2] = u; uv[(i + k) * 2 + 1] = v;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+}
+/** UV für Gliedmaßen: Lathe-UV (u rund herum, v entlang) in den Bereich schieben */
+function uvLimb(geo, r) {
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) { const [u, v] = _rg(r, uv.getX(i), uv.getY(i)); uv.setXY(i, u, v); }
+  uv.needsUpdate = true; return geo;
+}
 function orientBetween(mesh, a, b) {
   mesh.position.copy(a).add(b).multiplyScalar(0.5);
   const dir = b.clone().sub(a); const len = dir.length();
@@ -36,6 +57,7 @@ export class Avatar {
     this.root = new THREE.Group(); this.root.name = 'avatar';
     const skin = new THREE.MeshStandardMaterial({ color: 0xd9a47c, roughness: 0.65 });
     const shirt = new THREE.MeshStandardMaterial({ color: 0x1e5aa8, roughness: 0.8 });
+    const shirtFlat = new THREE.MeshStandardMaterial({ color: 0x1e5aa8, roughness: 0.8 });
     const shorts = new THREE.MeshStandardMaterial({ color: 0x1b1f27, roughness: 0.85 });
     const sock = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.9 });
     const shoe = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.55 });
@@ -46,7 +68,7 @@ export class Avatar {
     const iris = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: 0.3 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.5 });
     const lip = new THREE.MeshStandardMaterial({ color: 0xa8584e, roughness: 0.6 });
-    this.mats = { skin, shirt, hair, shorts };
+    this.mats = { skin, shirt, shirtFlat, hair, shorts, sock, shoe };
 
     const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.frustumCulled = false; return m; };
     // Geformte Gliedmaßen: Lathe-Profile entlang +y (t=0 Wurzel … t=1 Ende), Radien in Metern
@@ -62,10 +84,10 @@ export class Avatar {
     this.torso = new THREE.Group(); this.root.add(this.torso);
     const tp = [[-0.22, 0.150], [-0.17, 0.146], [-0.10, 0.138], [0.0, 0.152], [0.08, 0.172], [0.17, 0.186], [0.25, 0.178], [0.29, 0.13], [0.315, 0.062], [0.325, 0.05]];
     const tg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.22), ...tp.map(([y, r]) => new THREE.Vector2(r, y)), new THREE.Vector2(0.0005, 0.325)], 28);
-    const body = mk(tg, shirt); body.scale.set(1.0, 1.0, 0.62); this.torso.add(body);
+    const body = mk(uvFrontBack(tg, REGIONS.front, REGIONS.back, 0.19, -0.22, 0.325), shirt); body.scale.set(1.0, 1.0, 0.62); this.torso.add(body);
     this.pelvis = new THREE.Group(); this.root.add(this.pelvis);
     const pg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.11), new THREE.Vector2(0.12, -0.105), new THREE.Vector2(0.158, -0.04), new THREE.Vector2(0.165, 0.03), new THREE.Vector2(0.15, 0.09), new THREE.Vector2(0.0005, 0.1)], 24);
-    const pm = mk(pg, shorts); pm.scale.set(1, 1, 0.66); this.pelvis.add(pm);
+    const pm = mk(uvFrontBack(pg, REGIONS.pantsF, REGIONS.pantsB, 0.165, -0.11, 0.1), shorts); pm.scale.set(1, 1, 0.66); this.pelvis.add(pm);
     // Kopf nur für den Schatten (unsichtbar)
     const headMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.head = mk(new THREE.SphereGeometry(0.1, 12, 10), headMat); this.root.add(this.head);
@@ -96,18 +118,18 @@ export class Avatar {
     this.arms = [-1, 1].map((s) => ({
       side: s,
       upper: limb([[0, 0.050], [0.25, 0.053], [0.7, 0.043], [1, 0.037]], skin),
-      sleeve: limb([[0, 0.058], [0.5, 0.060], [1, 0.057]], shirt),
+      sleeve: (() => { const m = limb([[0, 0.058], [0.5, 0.060], [1, 0.057]], shirt); uvLimb(m.geometry, s < 0 ? REGIONS.armL : REGIONS.armR); return m; })(),
       fore: limb([[0, 0.037], [0.25, 0.041], [0.7, 0.032], [1, 0.026]], skin),
       elbowJ: mk(new THREE.SphereGeometry(0.037, 12, 10), skin),
       hand: handMesh(s),
-      shoulder: mk(new THREE.SphereGeometry(0.062, 14, 12), shirt),
+      shoulder: mk(new THREE.SphereGeometry(0.062, 14, 12), shirtFlat),
       elbow: V(), hand_t: V(), target: V(), blend: 0,
     }));
     for (const a of this.arms) this.root.add(a.upper, a.sleeve, a.fore, a.elbowJ, a.hand, a.shoulder);
 
     // Beine: Oberschenkel mit Shorts, Wade, Socken, Schuh
     this.legs = [-1, 1].map((s) => {
-      const thigh = limb([[0, 0.090], [0.22, 0.094], [0.6, 0.075], [1, 0.057]], skin), shortsM = limb([[0, 0.094], [0.7, 0.098], [1, 0.103]], shorts);
+      const thigh = limb([[0, 0.090], [0.22, 0.094], [0.6, 0.075], [1, 0.057]], skin), shortsM = limb([[0, 0.094], [0.7, 0.098], [1, 0.103]], shorts); uvLimb(shortsM.geometry, s < 0 ? REGIONS.legL : REGIONS.legR);
       const shin = limb([[0, 0.053], [0.22, 0.056], [0.6, 0.044], [1, 0.034]], skin), sockM = limb([[0, 0.046], [0.7, 0.042], [1, 0.040]], sock);
       const kneeJ = mk(new THREE.SphereGeometry(0.055, 12, 10), skin);
       const foot = new THREE.Group();
@@ -201,6 +223,24 @@ export class Avatar {
     this._faceTex.needsUpdate = true;
   }
   _lipColor(skin) { const c = new THREE.Color(skin); c.multiply(new THREE.Color(0.86, 0.55, 0.55)); c.lerp(new THREE.Color(0.65, 0.25, 0.25), 0.35); return '#' + c.getHexString(); }
+  /** Teamfarbe (Minispiel) überschreibt das Trikot; null -> eigenes Outfit */
+  setTeamColor(c) { this._team = c || null; this._applyOutfit(); }
+  /** Outfit: Farben + Atlas (Canvas oder Bild); null -> Standard */
+  applyKit(colors, source) {
+    this._kitColors = colors || null;
+    if (this._kitTex) { this._kitTex.dispose(); this._kitTex = null; }
+    if (source) { const t = source.isTexture ? source : (source.tagName === 'CANVAS' ? new THREE.CanvasTexture(source) : new THREE.Texture(source)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; this._kitTex = t; }
+    this._applyOutfit();
+  }
+  _applyOutfit() {
+    const m = this.mats, kc = this._kitColors, t = this._kitTex;
+    const set = (mat, col, map) => { const had = !!mat.map; mat.map = map || null; mat.color.set(map ? '#ffffff' : col); if (had !== !!mat.map) mat.needsUpdate = true; };
+    const shirtCol = this._team || kc?.shirt || '#1e5aa8';
+    set(m.shirt, shirtCol, this._team ? null : t);
+    m.shirtFlat.color.set(shirtCol);
+    set(m.shorts, kc?.pants || '#1b1f27', t);
+    m.sock.color.set(kc?.socks || '#f2f2f2'); m.shoe.color.set(kc?.shoes || '#f5f5f7');
+  }
   setThirdPerson(on) { this.headVis.visible = on; this.neck.visible = on; }
   update(dt, { speed, moveDir, airborne = 0, dip = 0, hands = {}, lookPitch = 0, pose = null, sprint = false }) {
     const L = this.L;

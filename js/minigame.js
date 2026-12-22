@@ -46,7 +46,7 @@ export class Game {
   pushPlayers() { this.net.pushPlayers?.(); this.refreshColors(); }
   refreshColors() {
     const me = this.me(); const mats = this.player.avatar?.mats;
-    if (mats) mats.shirt.color.set((me && this.teamColor(me.team)) || DEFAULT_SHIRT);
+    if (this.player.avatar) this.player.avatar.setTeamColor(me && this.teamColor(me.team));
     for (const [id, a] of this.net.avatars) { const p = this.pl(id); a.setColor(p ? this.teamColor(p.team) : null); }
   }
   say(msg) { for (const id of this.net.players.keys()) this.net.sendEvent(id, { k: 'toast', m: msg }); }

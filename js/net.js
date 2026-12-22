@@ -36,7 +36,11 @@ class RemoteAvatar {
     this.pose = null; this.cur = null;
     this.setName(name); this.setColor(color);
   }
-  setColor(c) { this.avatar.mats.shirt.color.set(c || '#1e5aa8'); }
+  setColor(c) { this.avatar.setTeamColor(c); }
+  setKit(k) {
+    if (!k) { this.avatar.applyKit(null, null); return; }
+    const im = new Image(); im.onload = () => this.avatar.applyKit(k.colors, im); im.src = k.atlas;
+  }
   setName(name) {
     if (this.tag) { this.rig.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
     const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
@@ -92,6 +96,7 @@ export class Net {
     this.peer = null; this.conns = new Map(); this.conn = null;
     this.players = new Map();   // id -> { id, name, team, status, score, remote?: {...} }
     this.avatars = new Map();   // id -> RemoteAvatar
+    this.kits = new Map(); this.myKit = null;
     this.byNid = new Map(); this.log = []; this.recording = true; this.replaying = false; this._depth = 0; this._pendingNids = [];
     this.lastSent = new Map(); this.tickAcc = 0; this.fullAcc = 0; this.tick = 0;
     this.pending = {}; this.sendAcc = 0;
@@ -244,6 +249,8 @@ export class Net {
       const rec = { id, name: (m.name || 'Gast').slice(0, 16), team: -1, status: 'in', score: 0, conn, cid: m.cid };
       conn.__pid = id; this._makeRemote(rec); this.players.set(id, rec);
       conn.send({ t: 'welcome', id, log: this.log, players: this._playerList(), game: this.game?.state, doors: this.hall.doors.map(d => d.target) });
+      if (this.myKit) this.kits.set(0, this.myKit);
+      for (const [kid, k] of this.kits) conn.send({ t: 'kit', id: kid, kit: k });
       this._bc({ t: 'players', list: this._playerList() }); this.onPlayers?.(); this.toast(rec.name + ' ist beigetreten');
       return;
     }
@@ -256,6 +263,7 @@ export class Net {
       for (const k of NUM) rec.remote.input[k] += m.f[k] || 0;
       for (const k of HELD) rec.remote.input[k] = !!m.f[k];
     } else if (m.t === 'team') { this.game?.requestTeam(rec.id, m.team); }
+    else if (m.t === 'kit') { this.kits.set(rec.id, m.kit); this._bc({ t: 'kit', id: rec.id, kit: m.kit }); this.avatars.get(rec.id)?.setKit(m.kit); }
     else if (m.t === 'spawn') this.onSpawn?.(rec.id, m);
     else if (m.t === 'del') this.onDelete?.(rec.id, m);
   }
@@ -282,7 +290,14 @@ export class Net {
   _ensureAvatar(rec) {
     if (this.avatars.has(rec.id)) return this.avatars.get(rec.id);
     const a = new RemoteAvatar(this.scene, rec.name, this.game?.teamColor(rec.team)); this.avatars.set(rec.id, a);
+    const k = this.kits.get(rec.id); if (k) a.setKit(k);
     return a;
+  }
+  /** Eigenes Outfit (kitForNet) an alle schicken */
+  setMyKit(k) {
+    this.myKit = k;
+    if (this.isClient) this.conn?.send({ t: 'kit', kit: k });
+    else if (this.mode === 'host') { this.kits.set(0, k); this._bc({ t: 'kit', id: 0, kit: k }); }
   }
   requestSpawn(m) { if (this.isClient) this.conn.send({ t: 'spawn', ...m }); else this.onSpawn?.(0, m); }
   requestDelete(m) { if (this.isClient) this.conn.send({ t: 'del', ...m }); else this.onDelete?.(0, m); }
@@ -298,7 +313,9 @@ export class Net {
         for (const ev of m.log) this._replay(ev);
         m.doors.forEach((t, i) => { const d = this.hall.doors[i]; if (d) { d.target = t; } });
         this._setPlayers(m.players); if (m.game) this.onGame?.(m.game);
+        if (this.myKit) this.conn.send({ t: 'kit', kit: this.myKit });
         resolve?.(m.id); break;
+      case 'kit': if (m.id !== this.myId) { this.kits.set(m.id, m.kit); this.avatars.get(m.id)?.setKit(m.kit); } break;
       case 'players': this._setPlayers(m.list); break;
       case 'mk': case 'rm': this._replay(m); break;
       case 'snap': this._applySnap(m); break;
