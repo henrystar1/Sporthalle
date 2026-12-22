@@ -335,6 +335,20 @@ export class Game {
     const s = this.state; if (s.phase !== 'play') return;
     s.scores[team] += s.sport?.kind === 'basketball' ? 2 : 1; this.say(`${msg} – Punkt ${s.teams[team].name}!`); this.changed(); this.checkWin();
   }
+  /** Bälle, die ruhig außerhalb aller Felder liegen (z. B. hinter dem gegnerischen Gefängnis), kommen nach 6 s zurück in die Mitte */
+  _lostBalls(dt) {
+    const s = this.state; if (s.sport || !s.zones.length) return;
+    const pens = s.zones.filter(z => z.type === 'pen' || z.type === 'team');
+    if (!pens.length) return;
+    for (const it of this.spawned) {
+      if (it.kind !== 'ball' || !this.equip.items.includes(it)) continue;
+      const p = it.body.position, v = it.body.velocity;
+      const inside = it.held || pens.some(z => p.x >= z.x0 - 0.3 && p.x <= z.x1 + 0.3 && p.z >= z.z0 - 0.3 && p.z <= z.z1 + 0.3);
+      if (inside || Math.hypot(v.x, v.y, v.z) > 0.8) { it._lost = 0; continue; }
+      it._lost = (it._lost || 0) + dt;
+      if (it._lost > 6) { it._lost = 0; this._resetBall(it, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 6); }
+    }
+  }
   _resetBall(it, x, z) { const b = it.body; b.position.set(x, this.state.sport?.kind === 'volley' ? 0.2 : 1.6, z); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; it.thrower = undefined; it._air = false; it._cd = performance.now() + 1500; }
   _sportUpdate() {
     const sp = this.state.sport; if (!sp || this.state.phase !== 'play') return;
@@ -370,7 +384,7 @@ export class Game {
     if (s.phase === 'play') {
       if (s.win.time > 0 && s.time > 0) { s.time = Math.max(0, s.time - dt); if (this.auth && s.time <= 0) this._timeout(); }
       this._enforce();
-      if (this.auth) this._sportUpdate();
+      if (this.auth) { this._sportUpdate(); this._lostBalls(dt); }
     }
     if (this.auth) {
       for (const it of this.equip.items) if (it.kind === 'ball' && it.live && it.held) it.live = false;

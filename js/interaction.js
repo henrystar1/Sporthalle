@@ -63,7 +63,8 @@ export class Interaction {
     const o = (this.player.tpOn && this.player.fpCam) || this.camera;   // Third-Person: Zielstrahl kommt aus den Augen
     if (o !== this.camera) o.updateWorldMatrix(true, false);
     const q = o.getWorldQuaternion(new THREE.Quaternion());
-    o.getWorldPosition(this.camPos); this.camDir.set(0, 0, -1).applyQuaternion(q);
+    o.getWorldPosition(this.camPos);
+    if (o === this.camera) o.getWorldDirection(this.camDir); else this.camDir.set(0, 0, -1).applyQuaternion(q);   // (Remote-Kamera ist ein Object3D: +z = Blickrichtung)
     this.camRight.set(1, 0, 0).applyQuaternion(q);
     this.camUp.set(0, 1, 0).applyQuaternion(q);
   }

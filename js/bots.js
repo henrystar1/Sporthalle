@@ -109,7 +109,7 @@ export class Bots {
     const loose = balls.filter(i => { const p = i.body.position, v = i.body.velocity; return p.y < 0.9 && Math.hypot(v.x, v.y, v.z) < 3 && p.x >= rect[0] - 1.4 && p.x <= rect[1] + 1.4 && p.z >= rect[2] - 1.4 && p.z <= rect[3] + 1.4; });
     const carrierTeam = carrier ? this.net.players.get(carrier.holder.pid)?.team : undefined;
     if (!carrier && loose.length) {
-      const ball = loose[0], p = ball.body.position;
+      const ball = loose[0], p = ball.body.position; b.claim = ball;
       if (rank(p.x, p.z) === 0) { out.goal = { x: clamp(p.x, rect[0], rect[1]), z: clamp(p.z, rect[2], rect[3]) }; out.speed = 4.2 + 1.8 * skill; out.look = { x: p.x, z: p.z, y: p.y }; if (Math.hypot(p.x - b.x, p.z - b.z) < 1.5) out.tap = true; return out; }
     }
     if (carrier && carrierTeam !== undefined && carrierTeam !== me) {   // Gegner hat den Ball: abfangen / Weg zum Tor zustellen
@@ -154,14 +154,14 @@ export class Bots {
         if (!held && Math.random() < dt * (0.5 + L)) { /* Reaktion */ }
         look = { x: threat.it.body.position.x, z: threat.it.body.position.z, y: threat.it.body.position.y };
         if (L >= 3 && threat.d < 3.4 && Math.random() < (0.35 + 0.1 * L) * dt * 20) catchNow = true;      // fangen
-        else if (L >= 2 && b.dodge <= 0 && threat.d < 6.5) { b.dodge = 0.55; const s = Math.sign(threat.v.x * (b.z - threat.it.body.position.z) - threat.v.z * (b.x - threat.it.body.position.x)) || 1; b.dvx = -threat.v.z * s; b.dvz = threat.v.x * s; const l = Math.hypot(b.dvx, b.dvz) || 1; b.dvx /= l; b.dvz /= l; }
+        else if (L >= 2 && b.dodge <= 0 && threat.d < 6.5 && Math.random() < dt * (1.2 + 1.2 * L)) { b.dodge = 0.55; const s = Math.sign(threat.v.x * (b.z - threat.it.body.position.z) - threat.v.z * (b.x - threat.it.body.position.x)) || 1; b.dvx = -threat.v.z * s; b.dvz = threat.v.x * s; const l = Math.hypot(b.dvx, b.dvz) || 1; b.dvx /= l; b.dvz /= l; }
       }
       if (b.dodge > 0 && b.dvx !== undefined) { goal = { x: b.x + b.dvx * 3, z: b.z + b.dvz * 3 }; speed = 3.2 + 1.6 * skill; }
       else if (held && rec.status !== undefined) {
         // Ziel wählen und werfen
         const tgt = foes.sort((a, c) => Math.hypot(a.pos.x - b.x, a.pos.z - b.z) - Math.hypot(c.pos.x - b.x, c.pos.z - b.z))[0];
         if (tgt) {
-          const lead = L >= 4 ? 0.28 : 0, tx = tgt.pos.x + tgt.pos.vx * lead, tz = tgt.pos.z + tgt.pos.vz * lead, dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
+          const d0 = Math.hypot(tgt.pos.x - b.x, tgt.pos.z - b.z), lead = L >= 2 ? Math.min(0.9, d0 / 13) * (0.25 + 0.18 * L) : 0, tx = tgt.pos.x + tgt.pos.vx * lead, tz = tgt.pos.z + tgt.pos.vz * lead, dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
           look = { x: tx, z: tz, y: 1.45 }; b.aimErr ??= (Math.random() - 0.5) * (0.5 - 0.1 * L);
           const want = Math.atan2(-dx, -dz), err = Math.abs(wrap(want - b.yaw));
           if (d > 11) goal = { x: b.x + dx / d * 2, z: b.z + dz / d * 2 }, speed *= 0.8; // näher ran
@@ -175,12 +175,20 @@ export class Bots {
       } else if (rec.status === 'in' || rec.status === 'out') {
         // Ball suchen: nächster liegender Ball in meinem erlaubten Bereich
         let best = null, bd = 1e9;
+        const mates = this.list.filter(q => q !== b && q.rec.team === rec.team && q.rec.status === rec.status && !(q.rec.remote?.inter.held));
+        const claimed = new Set();   // jeder Ball gehört dem nächsten freien Mitspieler -> nicht alle laufen zum selben Punkt
         for (const it of balls) {
-          const p = it.body.position, v = it.body.velocity; if (p.y > 0.9 || Math.hypot(v.x, v.y, v.z) > 2.2) continue;
-          if (!(rec.status === 'in' && p.x >= rect[0] - 1.4 && p.x <= rect[1] + 1.4 && p.z >= rect[2] - 1.4 && p.z <= rect[3] + 1.4)) continue;
-          const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; best = it; }
+          const p = it.body.position, d0 = Math.hypot(p.x - b.x, p.z - b.z);
+          if (mates.some(q => Math.hypot(p.x - q.x, p.z - q.z) < d0 - 0.4 && q.claim === it)) claimed.add(it);
         }
-        if (best && rec.status === 'in') {
+        for (const it of balls) {
+          const p = it.body.position, v = it.body.velocity; if (p.y > 0.9 || Math.hypot(v.x, v.y, v.z) > 4.5) continue;
+          if (!((rec.status === 'in' || rec.status === 'out') && p.x >= rect[0] - 1.4 && p.x <= rect[1] + 1.4 && p.z >= rect[2] - 1.4 && p.z <= rect[3] + 1.4)) continue;
+          if (claimed.has(it)) continue;
+          const d = Math.hypot(p.x + v.x * 0.3 - b.x, p.z + v.z * 0.3 - b.z); if (d < bd) { bd = d; best = it; }
+        }
+        b.claim = best;
+        if (best) {
           const p = best.body.position; goal = { x: clamp(p.x, rect[0], rect[1]), z: clamp(p.z, rect[2], rect[3]) };
           if (Math.hypot(p.x - b.x, p.z - b.z) < 1.6) { look = { x: p.x, z: p.z, y: p.y }; tap = true; }
         } else if (foes.length) {   // Abwehrposition: Gegner im Blick, an der Mittellinie pendeln
@@ -216,7 +224,14 @@ export class Bots {
     r.camv = [b.x, eyeY, b.z, -Math.sin(b.yaw) * cy, Math.sin(pitch), -Math.cos(b.yaw) * cy];
     r.f = { actionHeld: false, aimHeld: aim }; r.last = performance.now();
     r.proxy.velocity.set(b.vx, 0, b.vz);
-    if (tap) r.input.tapO = [0, 0];
+    if (tap) {
+      r.input.tapO = [0, 0];
+      if (!inter.held && b.cd <= 0.5) {   // Ball in Reichweite direkt aufheben (zuverlässiger als Zielen auf den Boden)
+        let nb = null, nd = 1.7;
+        for (const it of this.equip.items) { if (it.kind !== 'ball' || it.held) continue; const p = it.body.position, d = Math.hypot(p.x - b.x, p.z - b.z); if (p.y < 1.2 && d < nd) { nd = d; nb = it; } }
+        if (nb) { inter._takeBall(nb); b.cd = 0.4 + Math.random() * 0.5; b.t = 0; }
+      }
+    }
     if (bumpBall && b.cd <= 0 && Math.abs(wrap((look ? Math.atan2(-(look.x - b.x), -(look.z - b.z)) : b.yaw) - b.yaw)) < 0.35) {   // Volleyball: Ball schlagen
       inter.camPos.set(b.x, eyeY, b.z); inter.camDir.set(r.camv[3], r.camv[4], r.camv[5]); inter._bumpT = 0; inter._bump(bumpBall); b.cd = 0.7;
     }
