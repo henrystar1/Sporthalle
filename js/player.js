@@ -13,7 +13,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Player {
   constructor({ scene, camera, world, sound, toast, extras }) {
-    this.extras = extras; this.hang = null; this.climb = null; this.busyHands = null; this.sideK = 0; this.camFree = false;
+    this.extras = extras; this.hang = null; this.climb = null; this.busyHands = null; this.sideK = 0; this.camFree = false; this.tp = false; this.noTp = false; this.tpK = 0;
     this.scene = scene; this.camera = camera; this.world = world; this.sound = sound; this.toast = toast || (() => {});
     this.body = P.playerBody(world, { x: 0, y: 0, z: 9 });
     this.yaw = 0; this.pitch = 0; this.bodyYaw = 0;
@@ -205,7 +205,15 @@ export class Player {
     if (mdir.lengthSq() > 1e-4) { mdir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -bodyYawLocal); } else mdir.set(0, 0, -1);
     this.camHolder.position.y = this.eyeBase + this.dip - tuck - crouch * 0.5;
     const camPitch = clamp(this.pitch + pitchAdd, -1.55, 1.55);
-    if (!this.camFree) this.camera.rotation.set(camPitch, 0, 0); else this.fpCam.rotation.set(camPitch, 0, 0);
+    this.fpCam.rotation.set(camPitch, 0, 0);
+    const wantTp = this.tp && !this.noTp;
+    this.tpK += ((wantTp ? 1 : 0) - this.tpK) * Math.min(1, dt * 9);
+    if (!wantTp && this.tpK < 0.02) this.tpK = 0;
+    this.tpOn = this.tpK > 0.02 || wantTp;
+    if (!this.camFree) {
+      if (this.tpK > 0) this._thirdCamera(camPitch);
+      else { this.camera.position.set(0, 0, 0); this.camera.rotation.set(camPitch, 0, 0); this.avatar.setThirdPerson(false); }
+    }
     // Kopfbewegung beim Laufen
     if (this.grounded && !this.gym && this.speed > 0.5) this.camHolder.position.y += Math.sin(this.avatar.phase * 2) * 0.012 * Math.min(1, this.speed / 4);
 
@@ -249,6 +257,24 @@ export class Player {
     this.avatar.setThirdPerson(true); return true;
   }
 
+  /** Third-Person: Kamera hinter dem Spieler, schaut auf denselben Zielpunkt wie die Augen (Fadenkreuz stimmt) */
+  _thirdCamera(pitch) {
+    const k = this.tpK, c = Math.cos(pitch), sn = Math.sin(pitch);
+    const rot = (x, y, z) => new THREE.Vector3(x, y * c - z * sn, y * sn + z * c);   // Drehung um X
+    let d = 2.7 * k;
+    this.rig.updateMatrixWorld(true);
+    const ok = (dist) => { const l = rot(0.35 * k, 0.22 * k, dist); this.camHolder.updateWorldMatrix(true, false); const w = this.camHolder.localToWorld(l.clone());
+      return w.y > 0.15 && w.y < HALL.H - 0.2 && Math.abs(w.x) < HALL.L / 2 - 0.3 && w.z < HALL.W / 2 - 0.3 && w.z > -(12.4 + HALL.garageDepth) + 0.3; };
+    for (let i = 0; i < 8 && !ok(d); i++) d *= 0.8;
+    const pos = rot(0.35 * k, 0.22 * k, d), tgt = rot(0, 0, -14);
+    this.camera.position.copy(pos);
+    const m = new THREE.Matrix4().lookAt(pos, tgt, new THREE.Vector3(0, 1, 0));
+    this.camera.quaternion.setFromRotationMatrix(m);
+    this.avatar.setThirdPerson(true);
+  }
+
+  toggleThird() { this.tp = !this.tp; if (!this.tp) this.avatar.setThirdPerson(!!this.gym || this.camFree); return this.tp; }
+
   // -------------------------------------------------------------- Seitenansicht beim Turnen
   _sideCamera(dt) {
     if (!this.camFree) return;
@@ -256,7 +282,7 @@ export class Player {
     this.sideK += ((want ? 1 : 0) - this.sideK) * Math.min(1, dt * 5);
     if (!want && this.sideK < 0.03) {
       this.camHolder.add(this.camera); this.camera.position.set(0, 0, 0); this.camera.rotation.set(clamp(this.pitch, -1.55, 1.55), 0, 0);
-      this.camFree = false; this.sideK = 0; this.avatar.setThirdPerson(false); return;
+      this.camFree = false; this.sideK = 0; this.avatar.setThirdPerson(this.tpOn); return;
     }
     this.fpCam.updateWorldMatrix(true, false);
     const fpP = new THREE.Vector3(), fpQ = new THREE.Quaternion(); this.fpCam.matrixWorld.decompose(fpP, fpQ, new THREE.Vector3());

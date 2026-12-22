@@ -27,7 +27,7 @@ export const MAX_PLAYERS = 12;
 class RemoteAvatar {
   constructor(scene, name, color) {
     this.scene = scene;
-    this.avatar = new Avatar(); this.avatar.setThirdPerson(true);
+    this.avatar = new Avatar(); this.avatar.setThirdPerson(true); this.avatar.setLook(name || 'Gast');
     this.rig = new THREE.Group(); this.pivot = new THREE.Group(); this.inner = new THREE.Group(); this.avatarYaw = new THREE.Group();
     this.pivotH = 0.93;
     this.rig.add(this.pivot); this.pivot.add(this.inner); this.pivot.position.y = this.pivotH; this.inner.position.y = -this.pivotH;
@@ -312,7 +312,7 @@ export class Net {
     for (const p of list) {
       seen.add(p.id); const old = this.players.get(p.id) || {};
       this.players.set(p.id, { ...old, ...p });
-      if (p.id !== this.myId) { const a = this._ensureAvatar(p); a.setColor(this.game?.teamColor(p.team)); if (old.name && old.name !== p.name) a.setName(p.name); }
+      if (p.id !== this.myId) { const a = this._ensureAvatar(p); a.setColor(this.game?.teamColor(p.team)); if (old.name && old.name !== p.name) { a.setName(p.name); a.avatar.setLook(p.name); } }
     }
     for (const id of [...this.players.keys()]) if (!seen.has(id)) { this.players.delete(id); this._removeAvatar(id); }
     this.onPlayers?.();

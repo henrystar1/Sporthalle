@@ -60,9 +60,12 @@ export class Interaction {
 
   // ------------------------------------------------------------------ Hilfen
   _camera() {
-    this.camera.getWorldPosition(this.camPos); this.camera.getWorldDirection(this.camDir);
-    this.camRight.set(1, 0, 0).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion()));
-    this.camUp.set(0, 1, 0).applyQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion()));
+    const o = (this.player.tpOn && this.player.fpCam) || this.camera;   // Third-Person: Zielstrahl kommt aus den Augen
+    if (o !== this.camera) o.updateWorldMatrix(true, false);
+    const q = o.getWorldQuaternion(new THREE.Quaternion());
+    o.getWorldPosition(this.camPos); this.camDir.set(0, 0, -1).applyQuaternion(q);
+    this.camRight.set(1, 0, 0).applyQuaternion(q);
+    this.camUp.set(0, 1, 0).applyQuaternion(q);
   }
   _pick() {
     this._camera();
@@ -117,6 +120,7 @@ export class Interaction {
     else if (this.player.gym || this.player.busy) { if (this.held) this.release(); }
     else if (this.held) this._updateHeld(dt); else this._updateFree(dt);
     this._updateAnims(dt);
+    if (this.throwAnim) { if (this.held) this.throwAnim = null; else this._throwHands(dt); }
     // Tor
     for (const d of this.hall.doors) this.sound.setMotor(d.index, d.moving, new V3(d.x, 3, -12.4), 0.9 + (d.target > d.t ? 0.1 : 0));
     return { hint: this.hint, context: this.context, hands: this.hands };
@@ -638,8 +642,19 @@ export class Interaction {
     if (first) { this.hitMark.position.copy(first.p).addScaledVector(first.n, 0.01); this.hitMark.lookAt(first.p.clone().add(first.n)); this.hitMark.visible = true; } else this.hitMark.visible = false;
     if (score >= 0) this.extras?.hoopAim?.(score);
   }
+  /** Wurf-Nachschwung: Wurfarm schwingt nach vorn und unten (auch für andere Spieler sichtbar, da die Handpositionen übertragen werden) */
+  _throwHands(dt) {
+    const a = this.throwAnim; a.t += dt; const u = a.t / 0.5; if (u >= 1) { this.throwAnim = null; return; }
+    const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    const c = this.camPos, d = this.camDir, r = this.camRight, up = this.camUp, k = a.k;
+    const at = (f, rr, uu) => new V3().copy(c).addScaledVector(d, f).addScaledVector(r, rr).addScaledVector(up, uu);
+    const p0 = a.start, p1 = at(0.62 + 0.2 * k, 0.12, 0.0), p2 = at(0.4, 0.2, -0.46);
+    const pos = u < 0.28 ? p0.clone().lerp(p1, 1 - Math.pow(1 - u / 0.28, 2)) : p1.clone().lerp(p2, sm((u - 0.28) / 0.72));
+    const w = 1 - sm((u - 0.72) / 0.28);
+    this.hands = { right: { pos, weight: w, grip: 0.1 }, left: { pos: at(0.38, -0.22, -0.32), weight: 0.5 * w } };
+  }
   _throw() {
-    const h = this.held, it = h.item;
+    const h = this.held, it = h.item; this.throwAnim = { t: 0, k: clamp(h.charge, 0, 1), start: this._handPos(1) };
     const { origin, vel, speed, dir } = this._launch(it, h.charge);
     const up = new V3(0, 1, 0), axis = new V3().crossVectors(dir, up).normalize();   // Rückdrall
     const w = axis.multiplyScalar(speed * 1.6).add(new V3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6));

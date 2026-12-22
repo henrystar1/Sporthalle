@@ -63,6 +63,7 @@
   .tbtn[data-act="rotz"] { right: max(176px, calc(env(safe-area-inset-right) + 156px)); bottom: max(212px, calc(env(safe-area-inset-bottom) + 190px)); width: 52px; height: 52px; }
   .tbtn[data-act="fix"] { right: max(186px, calc(env(safe-area-inset-right) + 164px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   .tbtn[data-act="loosen"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(60px, env(safe-area-inset-bottom)); }
+  .tbtn[data-act="cam"] { left: max(20px, env(safe-area-inset-left)); top: calc(max(20px, env(safe-area-inset-top)) + 62px); width: 50px; height: 50px; opacity: .6; visibility: visible; transform: none; }
   .tbtn[data-act="catch"] { right: max(262px, calc(env(safe-area-inset-right) + 240px)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 120px)); }
   .tbtn[data-act="climb"] { right: max(110px, calc(env(safe-area-inset-right) + 90px)); bottom: max(60px, env(safe-area-inset-bottom)); }
   #editor { position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; display: none; padding: 8px max(10px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(10,14,20,.75)); font: 600 13px system-ui, sans-serif; color: #fff; pointer-events: none; }
@@ -174,6 +175,7 @@
   <button class="tbtn" data-act="fix" aria-label="Fixieren"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="15" width="16" height="12" rx="2"/><path d="M12 15v-4a5 5 0 0110 0v4"/></svg></button>
   <button class="tbtn" data-act="loosen" aria-label="Lockern"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="4"/><path d="M17 5v5M17 24v5M5 17h5M24 17h5"/></svg></button>
   <button class="tbtn" data-act="climb" aria-label="Klettern"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5v24M24 5v24M10 10h14M10 16h14M10 22h14"/></svg></button>
+  <button class="tbtn" data-act="cam" aria-label="Kamera"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="10" r="4"/><path d="M9 29v-6a8 8 0 0116 0v6"/></svg></button>
   <button class="tbtn" data-act="catch" aria-label="Fangen"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="5"/><path d="M5 22c2-9 6-13 12-13M29 22c-2-9-6-13-12-13"/></svg></button>
   <div id="gym-menu">
     <button data-gym="roll">Rolle vorwärts</button><button data-gym="cartwheel">Rad</button><button data-gym="handstand">Handstand</button><button data-gym="salto">Salto</button>
@@ -212,7 +214,8 @@
       <tr><td>Q · X</td><td>Fixieren/Lösen (Kasten, Balken, Barren, Tor) · Kasten lockern/festziehen</td></tr>
       <tr><td>E · Leertaste</td><td>Sprossenwand besteigen · an Reck/Barren springen &amp; hangeln (W/S ziehen, A/D hangeln)</td></tr>
       <tr><td>Pfosten</td><td>in Bodenhülse stellen, Reckstange/Netz dazwischen einhängen</td></tr>
-      <tr><td>C</td><td>Ball fangen (auch: Linksklick, solange ein Ball auf dich zufliegt)</td></tr>
+      <tr><td>C</td><td>Kamera wechseln: Ego ↔ Third Person (von hinten)</td></tr>
+      <tr><td>H</td><td>Ball fangen (auch: Linksklick, solange ein Ball auf dich zufliegt)</td></tr>
       <tr><td>L</td><td>Lobby &amp; Minigame-Editor · Z: Zonenecke setzen (Fadenkreuz auf den Boden)</td></tr>
       <tr><td>G · E</td><td>Loslassen · Tor betätigen</td></tr>
     </table>

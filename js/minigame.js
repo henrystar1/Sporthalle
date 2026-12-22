@@ -335,7 +335,7 @@ export class Game {
     const s = this.state; if (s.phase !== 'play') return;
     s.scores[team] += s.sport?.kind === 'basketball' ? 2 : 1; this.say(`${msg} – Punkt ${s.teams[team].name}!`); this.changed(); this.checkWin();
   }
-  _resetBall(it, x, z) { const b = it.body; b.position.set(x, 1.6, z); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; it.thrower = undefined; it._air = false; it._cd = performance.now() + 1500; }
+  _resetBall(it, x, z) { const b = it.body; b.position.set(x, this.state.sport?.kind === 'volley' ? 0.2 : 1.6, z); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; it.thrower = undefined; it._air = false; it._cd = performance.now() + 1500; }
   _sportUpdate() {
     const sp = this.state.sport; if (!sp || this.state.phase !== 'play') return;
     const now = performance.now();

@@ -69,22 +69,26 @@ export class Avatar {
     // Kopf nur für den Schatten (unsichtbar)
     const headMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.head = mk(new THREE.SphereGeometry(0.1, 12, 10), headMat); this.root.add(this.head);
-    // Sichtbarer Kopf mit Gesicht (Außenansicht): Schädel als Ellipsoid, Kinn, Ohren, Augen, Brauen, Nase, Mund, Haare
+    // Sichtbarer Kopf (Außenansicht): ein geformter Schädel mit aufgemaltem Gesicht (Textur), plastischer Nase, Ohren und Haaren
     const H = this.headVis = new THREE.Group(); H.visible = false; this.root.add(H);
     const ell = (rx, ry, rz, mat, x, y, z, seg = 18) => { const m = mk(new THREE.SphereGeometry(1, seg, Math.round(seg * 0.75)), mat); m.scale.set(rx, ry, rz); m.position.set(x, y, z); H.add(m); return m; };
-    ell(0.078, 0.108, 0.094, skin, 0, 0.005, 0.004, 22);                 // Schädel
-    ell(0.062, 0.05, 0.07, skin, 0, -0.065, -0.016, 16);                 // Kinn/Kiefer
-    for (const sx of [-1, 1]) {
-      ell(0.012, 0.03, 0.022, skin, sx * 0.079, -0.005, 0.01, 10);       // Ohren
-      ell(0.0175, 0.0105, 0.008, white, sx * 0.032, 0.012, -0.083, 10);  // Augäpfel
-      ell(0.0085, 0.0085, 0.006, iris, sx * 0.032, 0.012, -0.0895, 10);  // Iris
-      ell(0.004, 0.004, 0.004, dark, sx * 0.032, 0.012, -0.0935, 6);     // Pupille
-      const br = mk(new RoundedBoxGeometry(0.036, 0.007, 0.01, 2, 0.003), hair); br.position.set(sx * 0.033, 0.036, -0.085); br.rotation.z = sx * -0.12; H.add(br);
+    this._faceCv = document.createElement('canvas'); this._faceCv.width = this._faceCv.height = 1024;
+    this._faceTex = new THREE.CanvasTexture(this._faceCv); this._faceTex.colorSpace = THREE.SRGBColorSpace; this._faceTex.anisotropy = 4;
+    const faceMat = new THREE.MeshStandardMaterial({ map: this._faceTex, roughness: 0.62 });
+    const hg = new THREE.SphereGeometry(1, 56, 40), hp = hg.attributes.position;
+    for (let i = 0; i < hp.count; i++) {   // Kopfform: Kiefer verjüngt, Kinn leicht nach vorn, Stirn gewölbt
+      let x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i);
+      if (y < 0.1) { const k = Math.min(1, (0.1 - y) / 1.0); const f = 1 - 0.30 * k * k * (0.6 + 0.4 * (z < 0 ? 1 : 0.4)); x *= f; z *= 1 - 0.12 * k * k; if (z < 0) z -= 0.05 * k * k; y *= 1 + 0.02 * k; }
+      hp.setXYZ(i, x, y, z);
     }
-    ell(0.011, 0.024, 0.018, skin, 0, -0.012, -0.092, 10);               // Nasenrücken
-    ell(0.014, 0.01, 0.012, skin, 0, -0.03, -0.092, 10);                 // Nasenspitze
-    ell(0.026, 0.006, 0.008, lip, 0, -0.058, -0.083, 10);                // Mund
-    const cap = mk(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, 1.75), hair); cap.scale.set(0.083, 0.113, 0.101); cap.position.set(0, 0.012, 0.012); cap.rotation.x = -0.18; H.add(cap);   // Haare
+    hg.computeVertexNormals();
+    this._skull = mk(hg, faceMat); this._skull.scale.set(0.079, 0.114, 0.096); this._skull.position.y = 0.0; H.add(this._skull);
+    const noseMat = this._noseMat = new THREE.MeshStandardMaterial({ color: 0xd9a47c, roughness: 0.6 });
+    for (const sx of [-1, 1]) ell(0.011, 0.029, 0.021, skin, sx * 0.078, -0.012, 0.012, 10);        // Ohren
+    ell(0.0085, 0.02, 0.0135, noseMat, 0, -0.014, -0.0925, 10);                                         // Nasenrücken
+    ell(0.0105, 0.0082, 0.0105, noseMat, 0, -0.031, -0.0925, 10);                                        // Nasenspitze
+    for (const sx of [-1, 1]) ell(0.0058, 0.0058, 0.0075, noseMat, sx * 0.0098, -0.035, -0.0875, 8);      // Nasenflügel
+    this.hairG = new THREE.Group(); H.add(this.hairG); this._hairMat = hair; this._skinMat = skin; this._mk = mk;
     this.neck = mk(new THREE.CylinderGeometry(0.048, 0.057, 0.13, 14), skin); this.neck.visible = false; this.root.add(this.neck);
 
     // Arme: Oberarm (Haut) mit Ärmel, Unterarm, Gelenkkugeln, Hand
@@ -116,7 +120,7 @@ export class Avatar {
       return { side: s, thigh, shorts: shortsM, shin, sock: sockM, kneeJ, foot, knee: V(), ankle: V(), toe: V() };
     });
 
-    this.phase = 0; this.lastSpeed = 0;
+    this.phase = 0; this.lastSpeed = 0; this.setLook('Spieler');
     this.pose = { hip: 0.93, shoulderY: 1.43, headY: 1.68, lean: 0, crouch: 0 };
     this.state = { speed: 0, moveDirLocal: V(0, 0, -1), airborne: 0, soft: 0, gym: null };
   }
@@ -126,6 +130,77 @@ export class Avatar {
    * lookPitch: Blickneigung (Rad), dip: Federung (m)
    */
   /** Außenansicht (Turnen): Kopf und Hals sichtbar */
+  /** Aussehen aus einer Kennung (z. B. Name) ableiten: Hautton, Haarfarbe/-stil, Augenfarbe */
+  setLook(seed = 'x') {
+    let h = 2166136261; for (const ch of String(seed)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } const R = (n) => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return h % n; };
+    const skins = ['#f2cfae', '#e6b793', '#d49d77', '#b9805a', '#8f5a3b', '#6a4129'], hairs = ['#17110d', '#2d2018', '#4a3020', '#7a5230', '#b58b4a', '#d1b06a', '#7b2f1a', '#6b6b6b'], eyes = ['#4a6a8a', '#3f7a52', '#5a3a22', '#2f2a26', '#6b86a0'];
+    this.look = { skin: skins[R(skins.length)], hair: hairs[R(hairs.length)], eye: eyes[R(eyes.length)], style: R(5), brow: R(3), stubble: R(4) === 0 };
+    if (this.look.skin === skins[0] || this.look.skin === skins[1]) this.look.hair = hairs[(R(6))];
+    this._applyLook();
+  }
+  _applyLook() {
+    const L = this.look || (this.look = { skin: '#d9a47c', hair: '#3a2a1e', eye: '#4a6a8a', style: 0, brow: 1, stubble: false });
+    this._skinMat.color.set(L.skin); this._noseMat.color.set(L.skin).multiplyScalar(0.9); this._hairMat.color.set(L.hair);
+    this._paintFace(L);
+    this.hairG.clear();
+    const mk = this._mk, hair = this._hairMat, G = this.hairG;
+    const cap = (sx, sy, sz, y, z, rx, ext = 1.75) => { const m = mk(new THREE.SphereGeometry(1, 56, 34, 0, Math.PI * 2, 0, ext), hair); m.scale.set(sx, sy, sz); m.position.set(0, y, z); m.rotation.x = rx; G.add(m); return m; };
+    const blob = (rx, ry, rz, x, y, z) => { const m = mk(new THREE.SphereGeometry(1, 14, 10), hair); m.scale.set(rx, ry, rz); m.position.set(x, y, z); G.add(m); return m; };
+    switch (L.style) {
+      case 0: cap(0.0835, 0.118, 0.103, 0.005, 0.012, -0.2); blob(0.012, 0.03, 0.02, -0.077, -0.012, -0.012); blob(0.012, 0.03, 0.02, 0.077, -0.012, -0.012); break;   // kurz
+      case 1: cap(0.0805, 0.1165, 0.1, 0.002, 0.008, -0.12, 1.6); break;                                                                                                   // sehr kurz
+      case 2: cap(0.085, 0.122, 0.106, 0.008, 0.014, -0.25); blob(0.088, 0.1, 0.06, 0, -0.03, 0.065); blob(0.016, 0.06, 0.05, -0.078, -0.04, 0.02); blob(0.016, 0.06, 0.05, 0.078, -0.04, 0.02); break;   // halblang
+      case 3: cap(0.0835, 0.118, 0.103, 0.008, 0.012, -0.35); blob(0.05, 0.022, 0.05, 0, 0.1, -0.055).rotation.x = -0.5; break;                                                           // Tolle
+      default: cap(0.0835, 0.118, 0.103, 0.006, 0.012, -0.22); blob(0.03, 0.03, 0.03, 0, 0.03, 0.105); { const t = mk(new THREE.CylinderGeometry(0.014, 0.008, 0.16, 8), hair); t.position.set(0, -0.04, 0.115); t.rotation.x = 0.12; G.add(t); } break;   // Zopf
+    }
+  }
+  _paintFace(L) {
+    const cv = this._faceCv, g = cv.getContext('2d'), W = cv.width, fx = W * 0.75, rnd = (a, b) => a + (b - a) * 0.5;
+    g.clearRect(0, 0, W, W); g.fillStyle = L.skin; g.fillRect(0, 0, W, W);
+    const shade = (x, y, rx, ry, col, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry)); gr.addColorStop(0, col.replace('A', a)); gr.addColorStop(1, col.replace('A', 0)); g.save(); g.translate(x, y); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, Math.max(rx, ry), 0, 7); g.fill(); g.restore(); };
+    const dk = 'rgba(70,35,20,A)', warm = 'rgba(200,90,80,A)', lt = 'rgba(255,240,225,A)';
+    const ey = W * 0.483, ex = W * 0.056, by = W * 0.438;
+    shade(fx, W * 0.40, 120, 70, lt, 0.28);                              // Stirn heller
+    shade(fx - ex, ey + 4, 54, 34, dk, 0.2); shade(fx + ex, ey + 4, 54, 34, dk, 0.2);   // Augenhöhlen
+    shade(fx - W * 0.062, W * 0.575, 60, 50, warm, 0.16); shade(fx + W * 0.062, W * 0.575, 60, 50, warm, 0.16);   // Wangen
+    shade(fx - W * 0.026, W * 0.575, 14, 36, dk, 0.14); shade(fx + W * 0.026, W * 0.575, 14, 36, dk, 0.14);   // Nasenseiten
+    shade(fx, W * 0.74, 60, 26, dk, 0.1);                                // unter der Unterlippe/Kinn
+    shade(fx, W * 0.80, 90, 40, dk, 0.08);                                  // Unterkiefer
+    if (L.stubble) { g.fillStyle = 'rgba(40,25,18,0.22)'; for (let i = 0; i < 2400; i++) { const x = fx + (Math.random() - 0.5) * 210, y = W * (0.62 + Math.random() * 0.2); if (Math.abs(x - fx) < 34 && y < W * 0.69) continue; g.fillRect(x, y, 2, 2); } }
+    for (const sx of [-1, 1]) {
+      const cx = fx + sx * ex;
+      // Auge: Lidfalte, Augapfel, Iris, Pupille, Glanzlicht, Lidstrich
+      g.fillStyle = 'rgba(90,50,35,0.35)'; g.beginPath(); g.ellipse(cx, ey - 12, 42, 13, 0, Math.PI, 0); g.fill();
+      g.fillStyle = '#f3f0ea'; g.beginPath(); g.ellipse(cx, ey, 34, 16, 0, 0, 7); g.fill();
+      g.save(); g.beginPath(); g.ellipse(cx, ey, 34, 16, 0, 0, 7); g.clip();
+      g.fillStyle = L.eye; g.beginPath(); g.arc(cx + sx * -1, ey, 15.5, 0, 7); g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.arc(cx, ey, 15.5, 0.1, Math.PI - 0.1); g.fill();
+      g.fillStyle = '#0c0a09'; g.beginPath(); g.arc(cx, ey, 7, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(cx - 5, ey - 5, 3.2, 0, 7); g.fill();
+      g.fillStyle = 'rgba(40,20,10,0.4)'; g.fillRect(cx - 36, ey - 17, 72, 8);   // Oberlid wirft Schatten
+      g.restore();
+      g.strokeStyle = '#2a1a14'; g.lineWidth = 4.2; g.beginPath(); g.ellipse(cx, ey, 34, 16.5, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();   // Wimpern/Oberlid
+      g.lineWidth = 1.4; g.strokeStyle = 'rgba(70,35,25,0.5)'; g.beginPath(); g.ellipse(cx, ey, 33, 15.5, 0, 0.1, Math.PI - 0.1); g.stroke();
+      // Augenbraue (Haarfarbe), nach außen leicht ansteigend
+      g.strokeStyle = L.hair; g.lineCap = 'round'; const th = [8, 11, 14][L.brow] || 11, bx = cx + sx * 4;
+      for (let k = 0; k < 3; k++) { g.lineWidth = th - k * 1.5; g.globalAlpha = 0.85 - k * 0.2; g.beginPath(); g.moveTo(bx - sx * 36, by + 9 - k * 1); g.quadraticCurveTo(bx, by - 8 - k * 1.5, bx + sx * 42, by + 7 - k * 1); g.stroke(); }
+      g.globalAlpha = 1;
+    }
+    // Nase: Schatten unter der Spitze und Nasenlöcher
+    shade(fx, W * 0.625, 34, 12, dk, 0.35);
+    g.fillStyle = 'rgba(40,15,10,0.45)'; for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(fx + sx * 11, W * 0.617, 5, 3, 0, 0, 7); g.fill(); }
+    // Mund: Oberlippe, Unterlippe, Mundspalt, Mundwinkel
+    const my = W * 0.688, lipC = this._lipColor(L.skin);
+    g.fillStyle = lipC; g.beginPath(); g.moveTo(fx - 46, my); g.quadraticCurveTo(fx - 22, my - 16, fx, my - 8); g.quadraticCurveTo(fx + 22, my - 16, fx + 46, my); g.quadraticCurveTo(fx, my + 7, fx - 46, my); g.fill();
+    g.fillStyle = lipC; g.beginPath(); g.moveTo(fx - 44, my + 1); g.quadraticCurveTo(fx, my + 38, fx + 44, my + 1); g.quadraticCurveTo(fx, my + 9, fx - 44, my + 1); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(fx, my + 18, 16, 4.5, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(60,20,18,0.75)'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(fx - 46, my - 1); g.quadraticCurveTo(fx, my + 8, fx + 46, my - 1); g.stroke();
+    g.fillStyle = 'rgba(60,20,18,0.25)'; for (const sx of [-1, 1]) { g.beginPath(); g.arc(fx + sx * 49, my - 1, 4.5, 0, 7); g.fill(); }
+    // Haaransatz an Stirn/Schläfen (weicher Verlauf)
+    const gr = g.createLinearGradient(0, W * 0.27, 0, W * 0.36); gr.addColorStop(0, L.hair); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; if (L.style !== 1) g.fillRect(fx - 150, W * 0.27, 300, W * 0.09);
+    this._faceTex.needsUpdate = true;
+  }
+  _lipColor(skin) { const c = new THREE.Color(skin); c.multiply(new THREE.Color(0.86, 0.55, 0.55)); c.lerp(new THREE.Color(0.65, 0.25, 0.25), 0.35); return '#' + c.getHexString(); }
   setThirdPerson(on) { this.headVis.visible = on; this.neck.visible = on; }
   update(dt, { speed, moveDir, airborne = 0, dip = 0, hands = {}, lookPitch = 0, pose = null, sprint = false }) {
     const L = this.L;
@@ -149,13 +224,29 @@ export class Avatar {
     const hipY = 0.93 + dip - (pose?.crouch || 0) - airborne * 0.06 * (1 - sk);
     const lean = (pose?.lean ?? 0) + Math.min(sp, 6) * 0.018;
     const bob = Math.abs(Math.sin(this.phase)) * Math.min(sp, 6) * 0.012;
-    this.pelvis.position.set(0, hipY + 0.02 + bob, 0.03);
+    const pv = V(0, hipY + 0.02 + bob, 0.03);
+    this.pelvis.position.copy(pv);
     this.pelvis.rotation.y = Math.sin(this.phase) * Math.min(sp, 6) * 0.025;
-    this.torso.position.set(0, hipY + 0.31 + bob, 0.02 - lean * 0.2);
-    this.torso.rotation.set(-lean * 1.0, -Math.sin(this.phase) * Math.min(sp, 6) * 0.04, 0);
-    this.neck.position.set(0, hipY + 0.60 + bob, 0.0 - lean * 0.45);
-    this.head.position.set(0, hipY + 0.73 + bob, -0.02 - lean * 0.5);
-    this.headVis.position.copy(this.head.position); this.headVis.rotation.x = -lookPitch * 0.5; this.headVis.position.y += 0.005;
+    // Reichweiten-Neigung: Der Oberkörper lehnt sich zu weit entfernten Griffpunkten, statt dass die Arme länger werden
+    const reachMax = (L.upper + L.fore) * 0.985;
+    const rotL = (th, o) => V(o.x, o.y * Math.cos(th) + o.z * Math.sin(th), -o.y * Math.sin(th) + o.z * Math.cos(th));
+    let need = 0;
+    const act = ['left', 'right'].map((k, i) => ({ h: hands[k], sx: i ? 0.2 : -0.2 })).filter(o => o.h && o.h.weight > 0.3);
+    if (act.length && !stretch) {
+      for (let th = lean; th < 1.0; th += 0.05) {
+        let ok = true;
+        for (const o of act) { const sh = pv.clone().add(rotL(th, V(o.sx, 0.48, 0))); if (sh.distanceTo(o.h.pos) > reachMax) { ok = false; break; } }
+        need = th; if (ok) break;
+      }
+      need = Math.max(0, need - lean);
+    }
+    this.reachLean = (this.reachLean || 0) + (need - (this.reachLean || 0)) * Math.min(1, dt * 9);
+    const th = lean + this.reachLean;
+    const at = (o) => pv.clone().add(rotL(th, o));
+    this.torso.position.copy(at(V(0, 0.29, -0.01))); this.torso.rotation.set(-th, -Math.sin(this.phase) * Math.min(sp, 6) * 0.04, 0);
+    this.neck.position.copy(at(V(0, 0.58, 0))); this.neck.rotation.x = -th;
+    this.head.position.copy(at(V(0, 0.71, -0.02)));
+    this.headVis.position.copy(this.head.position); this.headVis.rotation.x = -lookPitch * 0.5 - th * 0.4; this.headVis.position.y += 0.005;
 
     // ---- Beine
     const stride = Math.min(0.5, 0.1 + sp * 0.075);
@@ -194,10 +285,10 @@ export class Avatar {
     const maxReach = L.upper + L.fore;
     for (const a of this.arms) {
       const key = a.side < 0 ? 'left' : 'right';
-      const shoulder = V(a.side * 0.2, shY - lean * 0.1, 0.0 - lean * 0.2);
+      const shoulder = at(V(a.side * 0.2, 0.48, 0));
       // Ruhehaltung: locker neben dem Körper, Schwingen beim Laufen
       const swing = Math.sin(this.phase + (a.side < 0 ? Math.PI : 0) + Math.PI) * Math.min(0.5, 0.05 + sp * 0.07);
-      const idle = V(a.side * 0.235, shY - 0.53 + Math.max(0, -lookPitch) * 0.1, -0.03 + moveDir.z * swing - (sp > 4 ? 0.12 : 0));
+      const idle = shoulder.clone().add(V(a.side * 0.035, -0.53 + Math.max(0, -lookPitch) * 0.1, -0.03 + moveDir.z * swing - (sp > 4 ? 0.12 : 0)));
       if (sp > 4) idle.y += 0.12;      // beim Rennen Arme anwinkeln
       let target = idle;
       const h = hands[key];

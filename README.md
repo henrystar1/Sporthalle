@@ -63,7 +63,7 @@ Touch: neue Kontext-Buttons (Bauen, Kippen, Rollen, Fixieren, Lockern, Klettern)
 
 **Technik:** Peer-to-Peer über WebRTC (PeerJS). Der Host simuliert die gesamte Physik und alle Interaktionen (Greifen, Werfen, Türen, Bauteile), die Mitspieler laufen lokal und sehen die Welt als 20-Hz-Schnappschuss. Der Vermittlungsserver (PeerJS-Cloud) wird nur für den Verbindungsaufbau gebraucht; es gibt keinen TURN-Server – hinter sehr strengen NATs/Mobilfunknetzen kann die Verbindung scheitern. Für Tests mit eigenem Broker: `?peerhost=localhost&peerport=9000&peersecure=0`.
 
-**Bedienung:** `L` Lobby-/Editor-Menü · `Z` Zonenecke am Fadenkreuz setzen (zwei Ecken = Rechteck) · `C` oder Linksklick Ball fangen (Ball muss kurz vor der Brust sein, Fenster 0,5 s). Bälle werden bei Treffern nur gewertet, solange sie geworfen und noch nicht auf dem Boden/der Wand aufgekommen sind.
+**Bedienung:** `L` Lobby-/Editor-Menü · `Z` Zonenecke am Fadenkreuz setzen (zwei Ecken = Rechteck) · `H` oder Linksklick Ball fangen (Ball muss kurz vor der Brust sein, Fenster 0,5 s). Bälle werden bei Treffern nur gewertet, solange sie geworfen und noch nicht auf dem Boden/der Wand aufgekommen sind.
 
 **Minigame-Baukasten (nur Host):** Teams (Name/Farbe), Zonen (nur Team darf rein · Team darf nicht rein · Team eingesperrt · Gefängnis · Start · Markierung), Regeln *Wenn Ball trifft/gefangen wird → Aktionen* (ausscheiden, befreien (auch „n Teammitglieder“), Punkte, teleportieren, Team wechseln, Spiel beenden) mit Bedingungen an Team und Status von Getroffenem/Fänger und Werfer, Siegbedingung (letztes Team / Punkte, optional Zeitlimit).
 Vorlagen (alle danach frei änderbar): **Völkerball** (zwei Hälften, die man im Spiel nicht verlassen kann, Gefängnisse hinter dem Gegner, Treffer → raus, Gefangener trifft → frei, Fangen → Werfer raus + ein Mitspieler frei), **Hühnerball** (zwei Hälften, man wirft sich ab; wer getroffen wird, geht auf die Bank im gegnerischen Feld und ist wieder frei, sobald er dort einen direkten Ball fängt), **Pantherball** (Völkerball + Mattenberg in der Mitte), **Leer**. Bausteine: Mattenberg, Bank, Bälle. Neu im Gerätelager: Turnbänke (begehbar, zu zweit tragbar) und mehr große Kästen.
@@ -111,3 +111,9 @@ Mit einem Ball in der Hand **Q** (iPad: Prellen-Button) drücken: Der Ball wird 
 
 ## Neue Spielerfiguren
 Der Avatar hat jetzt geformte Gliedmaßen (Oberschenkel/Waden/Arme mit Gelenken), T-Shirt mit Ärmeln, Shorts, Socken und realistischere Proportionen (kürzere Arme, kein „Gummi-Arm“ mehr). Beim Klimmzug/Hang hängt er mit gestreckten Beinen und Spitzfüßen, beim Handstand stehen die Hände unter den Schultern und die Beine sind gestreckt und zusammen.
+
+## Kamera, Gesichter, Wurfanimation, Bots
+- **Third Person:** `C` (iPad: Personen-Button links oben) wechselt zwischen Ego-Ansicht und Ansicht von hinten; Zielstrahl bleibt am Fadenkreuz, Kamera weicht Wänden/Boden aus, im Baumodus automatisch Ego. Ball fangen liegt jetzt auf `H`.
+- **Gesichter:** jeder Name erzeugt ein eigenes Aussehen (Hautton, Haarfarbe/-stil, Augenfarbe, Brauen, Bartschatten), auch bei den anderen Spielern sichtbar.
+- **Hände & Wurf:** Oberkörper lehnt sich zum Greifen vor, damit die Hände Objekte berühren; der Wurf hat eine Nachschwung-Animation (auch für andere sichtbar).
+- **Bots** spielen Handball, Basketball und Volleyball (Prellen, Würfe, Pritschen, Verteidigen).

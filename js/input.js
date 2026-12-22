@@ -12,7 +12,7 @@ export class Input {
     this.rotatePressed = 0;                  // -1 / +1 (Schritte)
     this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false;
     this.gymPressed = null;
-    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.dribblePressed = false; this.kickPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.dribblePressed = false; this.kickPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false; this.camPressed = false;
     this.locked = false; this.isTouch = false; this.started = false;
     this.keys = new Set();
     this.sens = 0.0022;
@@ -41,7 +41,8 @@ export class Input {
         case 'KeyG': this.dropPressed = true; break;
         case 'KeyE': this.doorPressed = true; this.climbPressed = true; break;
         case 'KeyB': this.buildPressed = true; break;
-        case 'KeyC': this.catchPressed = true; break;
+        case 'KeyH': this.catchPressed = true; break;
+        case 'KeyC': this.camPressed = true; break;
         case 'KeyT': this.rotXPressed += e.shiftKey ? -1 : 1; break;
         case 'KeyV': this.rotZPressed += e.shiftKey ? -1 : 1; break;
         case 'KeyQ': this.fixPressed = true; this.dribblePressed = true; this.kickPressed = true; break;
@@ -147,6 +148,7 @@ export class Input {
           case 'door': this.doorPressed = true; break;
           case 'climb': this.climbPressed = true; break;
           case 'catch': this.catchPressed = true; break;
+          case 'cam': this.camPressed = true; break;
           case 'build': this.buildPressed = true; break;
           case 'rotx': this.rotXPressed += 1; break;
           case 'rotz': this.rotZPressed += 1; break;
@@ -199,14 +201,14 @@ export class Input {
     this.lookDX = this.lookDY = 0; this.jumpPressed = false; this.tapN = null;
     this.actionDown = false; this.actionUp = false;
     this.rotatePressed = 0; this.dropPressed = false; this.unrollPressed = false; this.doorPressed = false; this.gymPressed = null;
-    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.dribblePressed = false; this.kickPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false;
+    this.buildPressed = false; this.rotXPressed = 0; this.rotZPressed = 0; this.fixPressed = false; this.dribblePressed = false; this.kickPressed = false; this.loosenPressed = false; this.climbPressed = false; this.catchPressed = false; this.camPressed = false;
   }
 
   /** Kontext-Buttons ein-/ausblenden: set = { grab: true, drop: false, ... } */
   setContext(set) {
     if (!this.buttons) return;
     for (const [k, el] of Object.entries(this.buttons)) {
-      if (k === 'jump' || k === 'build') continue;
+      if (k === 'jump' || k === 'build' || k === 'cam') continue;
       el.classList.toggle('show', !!set[k]);
     }
     if (this.buttons.grab) this.buttons.grab.classList.toggle('active', this.touchGrab);

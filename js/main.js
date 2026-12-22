@@ -72,7 +72,7 @@ let bstage = 0; // 0 normal, 1 Editor (fliegen), 2 Baumodus (laufen, 90°-Raster
 const badge = $('buildbadge');
 function setStage(s) {
   bstage = s; if (s === 1) editor.enter(); else editor.exit();
-  inter.build = s === 2; document.body.classList.toggle('build', s === 2);
+  inter.build = s === 2; player.noTp = s === 2; document.body.classList.toggle('build', s === 2);
   badge.textContent = s === 1 ? 'Editor · WASD fliegen · Leertaste hoch · Shift runter · Klick setzen · X löschen · B weiter' : 'Baumodus · R/T/V drehen 90° · B beenden';
   toast(s === 0 ? 'Baumodus aus' : s === 1 ? 'Bau-Editor' : 'Baumodus: Teile greifen & einrasten');
 }
@@ -154,6 +154,7 @@ function frame() {
   const _now = performance.now(); const dt = Math.min((_now - _last) / 1000, 0.05); _last = _now;
   const active = input.started && !menuOpen && !ui?.open && (input.locked || input.isTouch || params.has('free'));
   if (active) input.keyLook(dt);
+  if (input.camPressed) { input.camPressed = false; if (active) { const on = player.toggleThird(); toast(on ? 'Third Person (C: zurück)' : 'Ego-Ansicht'); } }
   if (active && input.buildPressed) { input.buildPressed = false; if (net.isClient) toast('Nur der Host kann bauen'); else setStage((bstage + 1) % 3); }
   if (editor.active && !(active || params.has('free'))) { editor.exit(); bstage = 0; document.body.classList.remove('build'); }
   if (editor.active) {
@@ -204,10 +205,10 @@ bar.style.width = '100%'; goBtn.disabled = false; goBtn.textContent = 'Einzelspi
 ui = new LobbyUI({ game, net, input, canvas, startGame: start, editor, bots });
 {
   const nameEl = $('mp-name'), codeEl = $('mp-code'), hostB = $('mp-host'), joinB = $('mp-join'), msg = $('mp-msg');
-  try { nameEl.value = localStorage.getItem('sh_name') || ''; } catch (_) {}
+  try { nameEl.value = localStorage.getItem('sh_name') || ''; if (nameEl.value) player.avatar.setLook(nameEl.value); } catch (_) {}
   const jc = params.get('join'); if (jc) { codeEl.value = jc.toUpperCase(); }
   hostB.disabled = joinB.disabled = false;
-  const nm = () => { const n = nameEl.value.trim() || 'Spieler'; try { localStorage.setItem('sh_name', n); } catch (_) {} net.myName = n; net.players.get(0).name = n; return n; };
+  const nm = () => { const n = nameEl.value.trim() || 'Spieler'; try { localStorage.setItem('sh_name', n); } catch (_) {} net.myName = n; net.players.get(0).name = n; try { player.avatar.setLook(n); } catch (_) {} return n; };
   const run = async (b, fn) => { msg.textContent = ''; hostB.disabled = joinB.disabled = true; try { await fn(); start(); ui.toggle(true); } catch (e) { msg.textContent = e.message || String(e); } hostB.disabled = joinB.disabled = false; };
   goBtn.addEventListener('click', () => nm());
   const pubEl = $('mp-public'), listEl = $('mp-list'), mpEl = $('mp'), stEl = $('mp-status');

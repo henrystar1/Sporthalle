@@ -58,13 +58,88 @@ export class Bots {
     const play = this.game.state.phase === 'play';
     for (const b of this.list) this._think(b, dt, play);
   }
+  /** KI für Handball / Basketball / Volleyball */
+  _sportAI(b, c) {
+    const { rec, r, held, rect, skill } = c, sp = this.game.state.sport, me = rec.team, ax = me === 0 ? 1 : -1, ex = this.net.extras;
+    const out = { goal: null, speed: 2.9 + 2.3 * skill, look: null, aim: false, tap: false, catchNow: false, bump: null };
+    const gb = this.game.spawned.filter(i => i.kind === 'ball' && !i.held && this.equip.items.includes(i)), balls = gb.length ? gb : c.balls;
+    const mates = this.list.filter(q => q.rec.team === me && q.rec.status === 'in');
+    const rank = (fx, fz) => mates.filter(q => Math.hypot(fx - q.x, fz - q.z) < Math.hypot(fx - b.x, fz - b.z) - 0.01).length;   // 0 = ich bin der Nächste
+    const idx = mates.indexOf(b);
+    if (sp.kind === 'volley') {
+      const ball = balls[0] || this.equip.items.find(i => i.kind === 'ball'); if (!ball) return out;
+      const p = ball.body.position, v = ball.body.velocity; let tx = p.x, tz = p.z; const disc = v.y * v.y + 2 * G * (p.y - 0.9);
+      if (disc > 0 && p.y > 0.5) { const t = (v.y + Math.sqrt(disc)) / G; tx += v.x * t; tz += v.z * t; }
+      const own = me === 0 ? tx < -0.4 : tx > 0.4;
+      out.look = { x: p.x, z: p.z, y: p.y };
+      if (own && rank(tx, tz) === 0) {
+        out.goal = { x: clamp(tx, rect[0], rect[1]), z: clamp(tz, rect[2], rect[3]) }; out.speed = 4.3 + 1.7 * skill;
+        if (Math.hypot(p.x - b.x, p.z - b.z) < 2.3 && p.y < 2.5) {
+          b.vbTarget ??= { x: ax * (3 + Math.random() * 4.5), z: (Math.random() - 0.5) * 6 };
+          out.look = { x: b.vbTarget.x, z: b.vbTarget.z, y: 2 }; out.bump = ball;
+        } else b.vbTarget = null;
+      } else {   // Grundaufstellung: eigene Feldhälfte, versetzt
+        const slot = Math.max(0, idx); out.goal = { x: -ax * (3 + (slot % 2) * 3), z: ((slot % 3) - 1) * 2.6 }; out.speed *= 0.6;
+        out.goal.x = clamp(out.goal.x, rect[0], rect[1]);
+      }
+      return out;
+    }
+    const hoop = sp.kind === 'basketball' ? ex.hoops.find(h => Math.sign(h.x) === ax) : null;
+    const T = sp.kind === 'handball' ? { x: ax * 19.5, y: 1.1, z: 0 } : hoop ? { x: hoop.x, y: hoop.y + 0.05, z: hoop.z } : { x: ax * 12.4, y: 3.1, z: 0 };
+    const ownGoalX = sp.kind === 'handball' ? -ax * 19.5 : -ax * 12.4, shootD = sp.kind === 'handball' ? 8 : 5.2;
+    if (held) {
+      if (!b.hadBall) { b.hadBall = true; b.dribSet = false; b.t = 0; }
+      if (sp.steps && !b.dribSet && !held.dribbling && b.charge <= 0) { r.input.dribblePressed = true; b.dribSet = true; }
+      const dx = T.x - b.x, dz = T.z - b.z, d = Math.hypot(dx, dz) || 1;
+      out.look = { x: T.x, z: T.z, y: T.y }; b.arcHigh = sp.kind === 'basketball';
+      if (b.charge > 0) { out.aim = true; b.charge -= c.dt; if (b.charge <= 0) { out.aim = false; b.cd = 1.4 + Math.random() * 1.0; b.lockT = 0.3; } return out; }
+      if (d > shootD + 0.5) { out.goal = { x: T.x - dx / d * (shootD - 0.2), z: T.z - dz / d * (shootD - 0.2) }; out.speed = 3.4 + 2.2 * skill; return out; }
+      const err = Math.abs(wrap(Math.atan2(-dx, -dz) - b.yaw));
+      if (b.cd <= 0 && err < 0.2) {
+        b.aimErr = (Math.random() - 0.5) * (sp.kind === 'handball' ? 0.14 - 0.025 * c.L : 0.05 - 0.008 * c.L);
+        let cc;
+        if (b.arcHigh) { const dy = T.y - 1.5, vv = Math.sqrt(G * (dy + Math.sqrt(dy * dy + d * d))) * 1.25; cc = clamp((vv - 4.5) / 15, 0.12, 1); }
+        else cc = clamp((d * 0.5 + 6 - 4.5) / 15, 0.35, 0.95);
+        b.charge0 = cc * 1.05; b.charge = b.charge0; out.aim = true;
+      }
+      return out;
+    }
+    b.hadBall = false;
+    const carrier = this.equip.items.find(i => i.kind === 'ball' && i.holder);
+    const loose = balls.filter(i => { const p = i.body.position, v = i.body.velocity; return p.y < 0.9 && Math.hypot(v.x, v.y, v.z) < 3 && p.x >= rect[0] - 1.4 && p.x <= rect[1] + 1.4 && p.z >= rect[2] - 1.4 && p.z <= rect[3] + 1.4; });
+    const carrierTeam = carrier ? this.net.players.get(carrier.holder.pid)?.team : undefined;
+    if (!carrier && loose.length) {
+      const ball = loose[0], p = ball.body.position;
+      if (rank(p.x, p.z) === 0) { out.goal = { x: clamp(p.x, rect[0], rect[1]), z: clamp(p.z, rect[2], rect[3]) }; out.speed = 4.2 + 1.8 * skill; out.look = { x: p.x, z: p.z, y: p.y }; if (Math.hypot(p.x - b.x, p.z - b.z) < 1.5) out.tap = true; return out; }
+    }
+    if (carrier && carrierTeam !== undefined && carrierTeam !== me) {   // Gegner hat den Ball: abfangen / Weg zum Tor zustellen
+      const cp = carrier.body.position;
+      out.look = { x: cp.x, z: cp.z, y: 1.2 };
+      if (rank(cp.x, cp.z) === 0) {
+        out.goal = { x: cp.x, z: cp.z }; out.speed = 4.0 + 1.8 * skill;
+        const dd = Math.hypot(cp.x - b.x, cp.z - b.z);
+        if (dd < 1.4 && carrier.dribbling && cp.y < 1.1 && b.cd <= 0 && c.L >= 2 && Math.random() < 0.06 * c.L) { r.input.kickPressed = true; r.input.actionDown = true; b.cd = 1.2; }
+      } else { const f = 0.55; out.goal = { x: cp.x + (ownGoalX - cp.x) * f, z: cp.z * (1 - f) + (idx - 1) * 2.2 }; out.speed *= 0.8; }
+      out.goal.x = clamp(out.goal.x, rect[0], rect[1]); out.goal.z = clamp(out.goal.z, rect[2], rect[3]);
+      return out;
+    }
+    // Mitspieler hat den Ball (oder nichts zu tun): freilaufen im Angriff
+    const slot = Math.max(0, idx);
+    out.goal = { x: clamp(T.x - ax * (shootD + 3 + (slot % 2) * 3), rect[0], rect[1]), z: clamp(((slot % 3) - 1) * 4.5, rect[2], rect[3]) }; out.speed *= 0.65;
+    if (carrier) { const cp = carrier.body.position; out.look = { x: cp.x, z: cp.z, y: 1.3 }; }
+    return out;
+  }
   _think(b, dt, play) {
     const rec = b.rec, r = rec.remote, L = b.level, skill = (L - 1) / 4, inter = r.inter, held = inter.held && inter.held.mode === 'ball' ? inter.held.item : null;
     const rect = this._rect(b), inR = (x, z) => x >= rect[0] && x <= rect[1] && z >= rect[2] && z <= rect[3];
     let goal = null, speed = 2.3 + 1.9 * skill, look = null, aim = false, tap = false, catchNow = false;
     b.cd -= dt; b.lockT = (b.lockT || 0) - dt; if (b.lockT <= 0 && b.aimErr !== undefined && b.charge <= 0 && !aimingNow(b)) b.aimErr = undefined; b.react -= dt; b.dodge -= dt;
     const balls = this.equip.items.filter(i => i.kind === 'ball' && !i.held);
-    if (play) {
+    let bumpBall = null;
+    if (play && this.game.state.sport) {
+      const o = this._sportAI(b, { rec, r, inter, held, rect, balls, L, skill, dt });
+      goal = o.goal; speed = o.speed; look = o.look; aim = o.aim; tap = o.tap; catchNow = o.catchNow; bumpBall = o.bump;
+    } else if (play) {
       const foes = this._enemies(b);
       // Fliegt ein gegnerischer Ball auf mich zu?
       let threat = null;
@@ -131,7 +206,7 @@ export class Bots {
       const dx = look.x - b.x, dz = look.z - b.z, d = Math.hypot(dx, dz) || 0.01; tyaw = Math.atan2(-dx, -dz) + (aim || b.charge > 0 || b.lockT > 0 ? (b.aimErr || 0) : 0);
       if ((held || b.lockT > 0) && (aim || b.charge > 0 || b.lockT > 0)) {   // Wurfparabel
         const cc = clamp((b.charge0 ?? 0.6) / 1.05, 0.12, 1), vv = 4.5 + 15 * cc, dy = (look.y ?? 1.1) - 1.5, disc = vv ** 4 - G * (G * d * d + 2 * dy * vv * vv);
-        pitch = disc > 0 ? Math.atan((vv * vv - Math.sqrt(disc)) / (G * d)) - 0.17 : 0.3;
+        pitch = disc > 0 ? Math.atan((vv * vv + (b.arcHigh ? 1 : -1) * Math.sqrt(disc)) / (G * d)) - 0.17 : 0.3;
       } else pitch = Math.atan2((look.y ?? 1.1) - 1.6, d);
     }
     const turn = (2.6 + 2.0 * skill) * dt, dy = wrap(tyaw - b.yaw); b.yaw += clamp(dy, -turn * 2.2, turn * 2.2);
@@ -142,6 +217,9 @@ export class Bots {
     r.f = { actionHeld: false, aimHeld: aim }; r.last = performance.now();
     r.proxy.velocity.set(b.vx, 0, b.vz);
     if (tap) r.input.tapO = [0, 0];
+    if (bumpBall && b.cd <= 0 && Math.abs(wrap((look ? Math.atan2(-(look.x - b.x), -(look.z - b.z)) : b.yaw) - b.yaw)) < 0.35) {   // Volleyball: Ball schlagen
+      inter.camPos.set(b.x, eyeY, b.z); inter.camDir.set(r.camv[3], r.camv[4], r.camv[5]); inter._bumpT = 0; inter._bump(bumpBall); b.cd = 0.7;
+    }
     if (catchNow) r.input.catchPressed = true;
     if (held && !aim && b.charge <= 0 && !play) { /* Ball im Spielstopp halten */ }
     // Bälle im Leerlauf (kein Spiel): ablegen, damit sie nicht ewig gehalten werden
