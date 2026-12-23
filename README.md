@@ -33,6 +33,8 @@ js/hall.js            Halle, Oberlichter, Beleuchtung, Geräteräume, Sektionalt
 js/look.js            Optik: Fenster, Sonne, Bodenspiegelung, LED-Band, Anzeigetafel, Kontaktschatten
 js/equipment.js       Matten, Mattenwagen, Ballwagen, Bälle, Bodenläufer, Sprungkasten, Tore + Bestückung
 js/avatar.js          Sichtbarer Körper mit Zwei-Knochen-IK für Arme und Beine
+js/human.js           Lädt die Figuren (assets/human.bin) – Körper, Kleidung, Haare, Skelett
+js/motion.js          Turnbewegungen als Schlüsselbilder mit festen Bodenkontakten
 js/player.js          Bewegung, federnde Matten, Turnübungen, Kamera-Rig
 js/interaction.js     Greifen/Ziehen, Drehen, Ballwurf mit Flugbahn, Ausrollen
 js/input.js           Tastatur/Maus und Touch
@@ -146,3 +148,10 @@ Im Startmenü (auch über Esc/☰): **👕 Ankleidezimmer** mit 3D-Vorschau (zie
 - **Anzeigetafeln** an beiden Stirnseiten: Uhrzeit, im Spiel Teams, Stand und Restzeit.
 - **Kontaktschatten** unter Geräten, Bällen und Spielern auf allen Stufen.
 - **Tempo:** Geräte hinter geschlossenen Toren werden nicht mehr gezeichnet.
+
+## Neue Figuren und Turnbewegungen
+- **Figuren:** echtes Körpermodell mit Skelett (6 Körperformen), Gesichtern, einzelnen Fingern, Strähnenhaar, Trikot, Hose, Socken und Schuhen. Grundmodell: MakeHuman, CC0 (siehe `assets/LIZENZ-FIGUREN.txt`); neu erzeugen mit `tools/human/build.py` und `face.py`.
+- **Bewegung:** Gehen, Joggen und Laufen mit Stand- und Flugphase, Abrollen der Füße und Armschwung.
+- **Turnen:** Rolle, Rad, Handstand und Salto komplett neu – Hände und Füße bleiben am Boden stehen, auch bei Mitspielern sichtbar.
+- **Ankleidezimmer → Figur:** Körper, Frisur, Haarfarbe und Hautton wählbar.
+- **Geräte:** Bälle mit richtigen Feldern und Nähten, Tor- und Korbnetz, Glasbrett am Korb, Trampolin mit Federn.

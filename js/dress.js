@@ -8,7 +8,7 @@ export function initDress({ player, net, getName, toast = () => {} }) {
   const root = $('dress'); let kit = loadKit() || DEFAULT_KIT();
   const atlas = document.createElement('canvas');           // Atlas des lokalen Spielers (1024²)
   const fullAtlas = () => renderAtlas(kit, { canvas: atlas });
-  const colorsOf = () => ({ shirt: kit.shirt, pants: kit.pants, socks: kit.socks, shoes: kit.shoes });
+  const colorsOf = () => ({ shirt: kit.shirt, pants: kit.pants, socks: kit.socks, shoes: kit.shoes, look: kit.look });
   const hasKit = () => JSON.stringify(kit) !== JSON.stringify(DEFAULT_KIT());
 
   // ---------------------------------------------------------------- Anwenden auf Spieler
@@ -64,6 +64,7 @@ export function initDress({ player, net, getName, toast = () => {} }) {
   const sizes = new Map(); const loadedSize = (l) => { const im = cachedImage(l.src); return im && { w: im.width, h: im.height }; };
   function syncControls() {
     $('dr-shirt').value = kit.shirt; $('dr-pants').value = kit.pants; $('dr-socks').value = kit.socks; $('dr-shoes').value = kit.shoes;
+    for (const k of ['body', 'style', 'hair', 'skin']) $('dr-' + k).value = kit.look[k];
     $('dr-pattern').value = kit.pattern; $('dr-color2').value = kit.color2;
     const l = logo(); $('dr-s').value = l ? Math.round(l.s * 100) : 40; $('dr-rot').value = l ? (l.rot || 0) : 0;
     $('dr-key').checked = !!l?.keyWhite; $('dr-tint').checked = !!l?.tint; if (l?.tint) $('dr-tintc').value = l.tint;
@@ -98,6 +99,8 @@ export function initDress({ player, net, getName, toast = () => {} }) {
   // ---------------------------------------------------------------- Controls verdrahten
   $('dr-pattern').innerHTML = PATTERNS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
   $('dr-target').innerHTML = TARGETS.map(k => `<option value="${k}">${LABELS[k].replace('HOSE VORNE', 'Hose vorne').replace('HOSE HINTEN', 'Hose hinten').replace('BAUCH', 'Bauch').replace('RÜCKEN', 'Rücken').replace('ÄRMEL LINKS', 'Ärmel links').replace('ÄRMEL RECHTS', 'Ärmel rechts')}</option>`).join('');
+  const LOOKS = { body: ['Körper: automatisch', 'Männlich', 'Weiblich'], style: ['Frisur: automatisch', 'Kurz', 'Sehr kurz', 'Bob', 'Tolle', 'Pferdeschwanz'], hair: ['Haarfarbe: automatisch', 'Schwarz', 'Dunkelbraun', 'Braun', 'Hellbraun', 'Dunkelblond', 'Blond', 'Rot', 'Grau'], skin: ['Hautton: automatisch', 'Sehr hell', 'Hell', 'Mittel', 'Gebräunt', 'Dunkel', 'Sehr dunkel'] };
+  for (const [k, names] of Object.entries(LOOKS)) { $('dr-' + k).innerHTML = names.map((n, i) => `<option value="${i - 1}">${n}</option>`).join(''); $('dr-' + k).addEventListener('change', (e) => { kit.look = { ...kit.look, [k]: +e.target.value }; commit(); }); }
   const bindColor = (id, key) => $(id).addEventListener('input', (e) => { kit[key] = e.target.value; kit.imported = null; commit(); });
   bindColor('dr-shirt', 'shirt'); bindColor('dr-pants', 'pants'); bindColor('dr-socks', 'socks'); bindColor('dr-shoes', 'shoes'); bindColor('dr-color2', 'color2');
   $('dr-pattern').addEventListener('change', (e) => { kit.pattern = e.target.value; kit.imported = null; commit(); });

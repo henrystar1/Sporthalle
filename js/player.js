@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { PLAYER, HALL } from './config.js';
 import * as P from './phys-defs.js';
 import { Avatar } from './avatar.js';
+import { gymPath, gymDuration, isGymMove } from './motion.js';
 
 const { CANNON } = P;
 const TAU = Math.PI * 2, G = 9.82;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const bump = (u, a, b, f = 0.08) => smooth((u - a) / f) * (1 - smooth((u - (b - f)) / f));
+const lerpN = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Player {
@@ -193,14 +195,16 @@ export class Player {
     const b = this.body, gy = this.gym;
     let drop = 0, tuck = 0, rx = 0, rz = 0, crouch = 0, lean = 0, airborne = this.grounded ? 0 : clamp(Math.abs(this.vy) < 1.2 && !this.gym ? 1 : 0.8, 0, 1);
     let pitchAdd = 0, pose = null, ghands = null;
-    if (gy) { ({ drop, tuck, rx, rz, crouch, lean, airborne = airborne, pitchAdd = 0, hands: ghands } = this._gymVisual()); }
+    const move = gy && isGymMove(gy.type) ? { type: gy.type, u: clamp(gy.t / gy.dur, 0, 1) } : null;
+    if (gy && !move) { ({ drop, tuck, rx, rz, crouch, lean, airborne = airborne, pitchAdd = 0, hands: ghands } = this._gymVisual()); }
     this.rig.position.set(b.position.x, this.feetY + this.camOffset - drop, b.position.z);
+    if (move) this.bodyYaw = gy.yaw;
     this.rig.rotation.y = this.yaw;
     this.pivot.rotation.set(rx, 0, rz);
     // Körper folgt dem Blick
     const moving = this.speed > 0.3;
     const diff = wrap(this.yaw - this.bodyYaw);
-    if (moving || Math.abs(diff) > 1.0) this.bodyYaw += diff * Math.min(1, dt * (moving ? 10 : 5));
+    if (!move && (moving || Math.abs(diff) > 1.0)) this.bodyYaw += diff * Math.min(1, dt * (moving ? 10 : 5));
     this.avatarYaw.rotation.y = this.bodyYaw - this.yaw;
     const bodyYawLocal = this.bodyYaw;
     // Bewegungsrichtung im Körperrahmen
@@ -228,11 +232,11 @@ export class Player {
     const hh = { left: toLocal((ghands && ghands.left) || (bh && bh.left) || hands.left), right: toLocal((ghands && ghands.right) || (bh && bh.right) || hands.right) };
     const _hw = (h) => h ? [h.pos.x, h.pos.y, h.pos.z, h.weight ?? 1, h.grip ?? 0].map(v => Math.round(v * 1000) / 1000) : null;
     const _sp = this.gym || this.busy ? 0 : (this.grounded ? this.speed : this.speed * 0.5);
-    this.poseOut = { speed: _sp, md: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1), dip: this.dip, pitch: this.pitch, crouch, lean, sprint: this.speed > 4,
+    this.poseOut = { speed: _sp, md: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1), dip: this.dip, pitch: this.pitch, crouch, lean, sprint: this.speed > 4, move,
       handsW: [_hw((ghands && ghands.left) || (bh && bh.left) || hands.left), _hw((ghands && ghands.right) || (bh && bh.right) || hands.right)] };
     this.avatar.update(dt, {
       speed: this.gym || this.busy ? 0 : (this.grounded ? this.speed : this.speed * 0.5), moveDir: mdir, airborne: this.gym ? (airborne || 0) : (this.grounded ? 0 : 1),
-      dip: this.dip, hands: hh, lookPitch: this.pitch, pose: { crouch, lean }, sprint: this.speed > 4,
+      dip: this.dip, hands: hh, lookPitch: this.pitch, pose: { crouch, lean }, sprint: this.speed > 4, gym: move,
     });
   }
 
@@ -241,9 +245,9 @@ export class Player {
     if (this.gym) return;
     if (!this.grounded || !this.onSoft) { this.toast('Turnübungen gehen nur auf einer Weichbodenmatte oder einem Bodenläufer'); return; }
     const f = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), r = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const dur = { roll: 1.7, cartwheel: 1.8, handstand: 3.4, salto: 1.65 }[type]; if (!dur) return;
-    this.gym = { type, t: 0, dur, f, r, start: new THREE.Vector3(this.body.position.x, this.feetY, this.body.position.z), jumped: false, physics: type === 'salto' };
-    this.vel.set(0, 0); this.sound.jump(this._feetPos(), true);
+    const dur = gymDuration(type); if (!dur) return;
+    this.gym = { type, t: 0, dur, f, r, start: new THREE.Vector3(this.body.position.x, this.feetY, this.body.position.z), jumped: false, physics: false, yaw: this.yaw };
+    this.bodyYaw = this.yaw; this.vel.set(0, 0); if (type !== 'salto') this.sound.step(this._feetPos(), { soft: true });
     if (!this.camFree) { this.scene.attach(this.camera); this.camFree = true; }
     this.avatar.setThirdPerson(true);
   }
@@ -291,9 +295,9 @@ export class Player {
     const fpP = new THREE.Vector3(), fpQ = new THREE.Quaternion(); this.fpCam.matrixWorld.decompose(fpP, fpQ, new THREE.Vector3());
     const gy = this.gym || this.lastGym || { f: new THREE.Vector3(0, 0, -1), r: new THREE.Vector3(1, 0, 0), type: 'roll' };
     if (this.gym) this.lastGym = this.gym;
-    const centre = new THREE.Vector3(this.rig.position.x, this.rig.position.y + 0.95, this.rig.position.z);
+    const pel = this.avatar.last?.pel, centre = new THREE.Vector3(this.rig.position.x, this.rig.position.y + (this.gym && pel && isGymMove(this.gym.type) ? lerpN(0.95, pel.y, 0.45) : 0.95), this.rig.position.z);
     const dirv = gy.type === 'cartwheel' ? gy.f : gy.r;
-    const sp = centre.clone().addScaledVector(dirv, 3.4); sp.y += 0.45;
+    const sp = centre.clone().addScaledVector(dirv, 2.95); sp.y += 0.45;
     sp.x = clamp(sp.x, -HALL.L / 2 + 0.4, HALL.L / 2 - 0.4); sp.z = clamp(sp.z, -(12.4 + HALL.garageDepth) + 0.4, HALL.W / 2 - 0.4);
     const m = new THREE.Matrix4().lookAt(sp, centre, new THREE.Vector3(0, 1, 0)), sq = new THREE.Quaternion().setFromRotationMatrix(m);
     const k = this.sideK * this.sideK * (3 - 2 * this.sideK);
@@ -401,19 +405,15 @@ export class Player {
         if (u > 0.5 && !gy.hang) { gy.hang = true; }
         break;
       }
-      case 'roll': { const s = 1.5 * smooth((u - 0.2) / 0.65); target = S.clone().addScaledVector(gy.f, s); break; }
-      case 'cartwheel': { const s = 2.4 * smooth((u - 0.1) / 0.8); target = S.clone().addScaledVector(gy.r, s); break; }
-      case 'handstand': { const s = 0.55 * (smooth(u / 0.24) - smooth((u - 0.76) / 0.24)); target = S.clone().addScaledVector(gy.f, s); break; }
-      case 'salto': {
-        const tj = 0.25;
-        if (!gy.jumped && gy.t >= tj) { gy.jumped = true; this.vy = 6.4; this.grounded = false; this.dipV += 0.8; this.sound.jump(this._feetPos(), true); }
-        if (gy.jumped) { b.velocity.x = gy.f.x * 1.7; b.velocity.z = gy.f.z * 1.7; } else { b.velocity.x = b.velocity.z = 0; }
-        break;
+      default: { // Turnbewegung: Position folgt der Beckenbahn (motion.js), Geräusche an den Kontakten
+        const q = gymPath(gy.type, u); target = S.clone().addScaledVector(gy.r, q.x).addScaledVector(gy.f, -q.z);
+        const cue = { roll: [[0.16, 'step'], [0.42, 'thud'], [0.72, 'step']], cartwheel: [[0.17, 'step'], [0.30, 'thud'], [0.40, 'thud'], [0.72, 'step'], [0.84, 'step']], handstand: [[0.15, 'step'], [0.25, 'thud'], [0.83, 'step'], [0.98, 'step']], salto: [[0.22, 'jump'], [0.705, 'land']] }[gy.type];
+        gy.cue ||= 0; while (gy.cue < cue.length && u >= cue[gy.cue][0]) { const k = cue[gy.cue++][1], fp = this._feetPos(); if (k === 'jump') { this.sound.jump(fp, true); this.dipV += 0.5; } else if (k === 'land') this.sound.matLand(fp, 4); else if (k === 'thud') this.sound.matThud(fp, 1.4); else this.sound.step(fp, { soft: true }); }
       }
     }
     if (target) { b.velocity.x = (target.x - b.position.x) / dt; b.velocity.z = (target.z - b.position.z) / dt; }
     if (gy.t >= gy.dur && gy.type === 'dunk') { this.feetY = gy.start.y; this.grounded = true; this.vy = 0; this.dipV -= 1.2; this.sound.land(this._feetPos(), 3, false); }
-    if (gy.t >= gy.dur && (gy.type !== 'salto' || this.grounded)) { this.gym = null; this.vel.set(b.velocity.x * 0.3, b.velocity.z * 0.3); b.velocity.x *= 0.3; b.velocity.z *= 0.3; this.camOffset -= 0.0; if (gy.type === 'salto') this.sound.matLand(this._feetPos(), 4); }
+    if (gy.t >= gy.dur) { this.gym = null; this.vel.set(b.velocity.x * 0.3, b.velocity.z * 0.3); b.velocity.x *= 0.3; b.velocity.z *= 0.3; this.camOffset -= 0.0; }
   }
 
   _gymVisual() {
@@ -432,50 +432,7 @@ export class Player {
         out.hands = { left: { pos: mid.clone().addScaledVector(gy.r, -0.13), weight: w }, right: { pos: mid.clone().addScaledVector(gy.r, 0.13), weight: w } };
         break;
       }
-      case 'roll': {
-        const a = bump(u, 0.0, 0.2, 0.1);                 // Hocke
-        const r = smooth((u - 0.22) / 0.58);              // Rotation
-        const mid = Math.sin(Math.PI * clamp((u - 0.18) / 0.7, 0, 1));
-        out.rx = -TAU * r; out.drop = 0.32 * mid; out.tuck = 0.6 * mid; out.crouch = 0.28 * Math.max(a, mid) * 0.8; out.lean = 0.5 * mid;
-        out.airborne = 0; out.pitchAdd = -0.3 * Math.max(0, 1 - Math.abs(u - 0.15) * 6);
-        const w = bump(u, 0.12, 0.5, 0.1);
-        const p0 = add(S, gy.f, 0.5 + 1.5 * smooth((u - 0.2) / 0.65) * 0.6);
-        out.hands = { left: { pos: add(p0.setY(floorY), gy.r, -0.2), weight: w }, right: { pos: add(p0.clone(), gy.r, 0.4), weight: w } };
-        break;
-      }
-      case 'cartwheel': {
-        const r = smooth((u - 0.12) / 0.76);
-        out.rz = -TAU * r; out.drop = 0; out.tuck = 0.0; out.lean = 0; out.airborne = bump(u, 0.35, 0.65, 0.15);
-        const pos = 2.4 * smooth((u - 0.1) / 0.8);
-        out.hands = {
-          right: { pos: add(S, gy.r, pos + 0.55).setY(floorY), weight: bump(u, 0.2, 0.5, 0.1) },
-          left: { pos: add(S, gy.r, pos + 1.15).setY(floorY), weight: bump(u, 0.34, 0.66, 0.1) },
-        };
-        break;
-      }
-      case 'handstand': {
-        const up = smooth(u / 0.24), down = smooth((u - 0.76) / 0.24), r = up - down;
-        const wob = Math.sin(gy.t * 2.4) * 0.05 * smooth((u - 0.25) / 0.1) * (1 - smooth((u - 0.7) / 0.06));
-        out.rx = -Math.PI * r + wob; out.drop = -0.21 * r; out.pitchAdd = 0.38 * r; out.crouch = 0.15 * (1 - r);
-        out.airborne = 0;
-        const shift = 0.55 * r;
-        const hx = add(S, gy.f, 0.58).setY(floorY);   // Hände bleiben am Boden stehen, Schultern wandern darüber
-        out.hands = { left: { pos: hx.clone().addScaledVector(gy.r, -0.2), weight: bump(u, 0.05, 0.9, 0.1) }, right: { pos: hx.clone().addScaledVector(gy.r, 0.2), weight: bump(u, 0.05, 0.9, 0.1) } };
-        break;
-      }
-      case 'salto': {
-        const tj = 0.25 / gy.dur, air = !this.grounded && gy.jumped;
-        const flightU = clamp((gy.t - 0.25) / 1.28, 0, 1);
-        const rr = smooth((flightU - 0.12) / 0.78);
-        out.crouch = gy.jumped ? 0 : 0.35 * bump(u, 0.0, tj + 0.01, 0.06) + 0.0;
-        out.rx = gy.jumped ? -TAU * rr : 0; out.tuck = 0.5 * Math.sin(Math.PI * clamp(rr, 0, 1)); out.airborne = air ? 1 : 0; out.lean = 0.3 * Math.sin(Math.PI * clamp(rr, 0, 1));
-        out.hands = { left: { pos: this._tuckHand(-1), weight: out.tuck > 0.1 ? 1 : 0 }, right: { pos: this._tuckHand(1), weight: out.tuck > 0.1 ? 1 : 0 } };
-        break;
-      }
     }
     return out;
-  }
-  _tuckHand(s) { // Hände umfassen die Knie während des Salto (im Rig-Raum bleiben)
-    const v = new THREE.Vector3(s * 0.22, this.feetY + 0.62 + 0, 0); this.avatarYaw.localToWorld(v.set(s * 0.2, 0.6, -0.22)); return v;
   }
 }

@@ -69,12 +69,8 @@ export class Extras {
     this.paintBlue = std({ color: 0x1f4fa8, roughness: 0.45, metalness: 0.5 });
     this.leather = std({ map: TX.leatherTexture('#7a4a2a'), roughness: 0.55, bumpMap: equip.noise, bumpScale: 0.3 });
     this.suede = std({ map: TX.leatherTexture('#b79a76'), roughness: 0.85, bumpMap: equip.noise, bumpScale: 0.2 });
-    this.netTex = (() => {
-      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-      x.strokeStyle = 'rgba(245,245,245,0.95)'; x.lineWidth = 4; x.strokeRect(0, 0, 64, 64);
-      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-    })();
-    this.netMat = new THREE.MeshBasicMaterial({ map: this.netTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xdfe3e8 });
+    this.netTex = TX.netTexture({ w: 5 });
+    this.netMat = new THREE.MeshBasicMaterial({ map: this.netTex, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, color: 0xdfe3e8 });
     this.tapeMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f4, side: THREE.DoubleSide });
     world.addEventListener('preStep', () => this.preStep());
   }
@@ -265,20 +261,23 @@ export class Extras {
   makeHoop(sx) {
     const g = new THREE.Group();
     const bx = sx * 12.8, rx = sx * 12.425, rimR = 0.225;
-    const boardMat = std({ color: 0xe8eef2, roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.85 });
+    const boardMat = std({ color: 0xdfeaf0, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.32 });
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 1.8), boardMat); board.position.set(bx, 3.425, 0); g.add(board);
     const frame = std({ color: 0xf2f2f2, roughness: 0.5 });
-    for (const [w, h, y, z] of [[0.045, 0.03, 3.425 + 0.525, 0], [0.045, 0.03, 3.425 - 0.525, 0], [0.045, 1.05, 3.425, 0.9], [0.045, 1.05, 3.425, -0.9]]) {
+    for (const [w, h, y, z] of [[0.05, 0.03, 3.425 + 0.525, 0], [0.05, 0.03, 3.425 - 0.525, 0], [0.05, 1.08, 3.425, 0.9], [0.05, 1.08, 3.425, -0.9]]) {
       const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, h === 0.03 ? 1.8 : 0.03), frame); f.position.set(bx - sx * 0.003, y, z); g.add(f);
     }
     const sq = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.45, 0.59), std({ color: 0xd62828, roughness: 0.6 }));
     sq.visible = false; // Zielquadrat als Rahmen
-    const sqf = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.046, 0.45, 0.59)), new THREE.LineBasicMaterial({ color: 0xd62828 })); sqf.position.set(bx - sx * 0.003, 3.2, 0); g.add(sqf);
+    // Markierungen auf dem Glas: weißer Rand und Zielquadrat (5 cm breit), unten blaue Schutzpolsterung
+    const line = std({ color: 0xffffff, roughness: 0.5 }), mark = (y, z, h, w) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.044, h, w), line); m.position.set(bx, y, z); g.add(m); };
+    mark(3.425 + 0.49, 0, 0.05, 1.77); mark(3.425 - 0.49, 0, 0.05, 1.77); for (const s of [-1, 1]) { mark(3.425, s * 0.86, 0.93, 0.05); mark(3.225, s * 0.27, 0.45, 0.05); } mark(3.425, 0, 0.05, 0.49); mark(3.025, 0, 0.05, 0.49);
+    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.07, 1.86, 3, 0.025), std({ color: 0x1b4e9b, roughness: 0.75 })); guard.position.set(bx, 2.885, 0); g.add(guard);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.009, 8, 32), std({ color: 0xf06a1a, roughness: 0.35, metalness: 0.6 }));
     rim.rotation.x = Math.PI / 2; rim.position.set(rx, RIM_Y, 0); g.add(rim); const rimCol = rim.material.color.clone();
     const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - rx) - rimR + 0.1, 0.02, 0.12), std({ color: 0xf06a1a, roughness: 0.4, metalness: 0.6 }));
     arm.position.set((bx + rx - sx * rimR) / 2 - sx * 0.0, RIM_Y - 0.01, 0); g.add(arm);
-    const netM = new THREE.Mesh(new THREE.CylinderGeometry(rimR, 0.13, 0.4, 16, 5, true), new THREE.MeshBasicMaterial({ map: (() => { const t = this.netTex.clone(); t.repeat.set(10, 3); t.needsUpdate = true; return t; })(), transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
+    const netM = new THREE.Mesh(new THREE.CylinderGeometry(rimR, 0.13, 0.4, 16, 5, true), new THREE.MeshBasicMaterial({ map: (() => { const t = TX.netTexture({ diamond: true, w: 7 }); t.repeat.set(12, 5); return t; })(), transparent: true, alphaTest: 0.15, side: THREE.DoubleSide }));
     netM.position.set(rx, RIM_Y - 0.2, 0); g.add(netM);
     // Deckenabhängung
     const strut = std({ color: 0x3a4350, roughness: 0.5, metalness: 0.7 });
@@ -518,9 +517,14 @@ export class Extras {
     body.userData = { surface: 'soft', kind: 'trampoline', sfx: 'mat' }; this.world.addBody(body);
     const g = new THREE.Group(), steel = this.metal, blue = std({ color: 0x1f4fa3, roughness: 0.7 });
     const bed = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.02, 1.3), std({ color: 0x15171a, roughness: 0.95 })); bed.position.y = 0.19; g.add(bed);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.07, 1.56), blue); pad.position.y = 0.165; g.add(pad);
+    const pad = new THREE.Mesh(new RoundedBoxGeometry(1.56, 0.07, 1.56, 3, 0.03), blue); pad.position.y = 0.165; g.add(pad);
     const hole = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.075, 1.3), std({ color: 0x15171a, roughness: 0.95 })); hole.position.y = 0.17; g.add(hole);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.004, 1.3), std({ color: 0x0c0d10, roughness: 0.9 })); top.position.y = 0.204; g.add(top);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.004, 1.3), this._trampMat ||= (() => { // Sprungtuch: Gurtgeflecht mit Mittelkreuz, rundum Federn
+      const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#0b0c0e'; x.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 46; i++) { const p = 14 + i * 10.7; x.strokeStyle = '#a9b1ba'; x.lineWidth = 4; for (const [a, b, d, e] of [[p, 4, p, 40], [p, 472, p, 508], [4, p, 40, p], [472, p, 508, p]]) { x.setLineDash([3, 2]); x.beginPath(); x.moveTo(a, b); x.lineTo(d, e); x.stroke(); } } x.setLineDash([]);
+      x.fillStyle = '#2b2f35'; x.fillRect(42, 42, 428, 428); for (let i = 0; i < 36; i++) for (let j = 0; j < 36; j++) { x.fillStyle = (i + j) % 2 ? '#1c1f24' : '#33383f'; x.fillRect(46 + i * 11.7, 46 + j * 11.7, 10.4, 10.4); }
+      x.strokeStyle = '#c8372d'; x.lineWidth = 7; x.strokeRect(166, 166, 180, 180); x.beginPath(); x.moveTo(256, 236); x.lineTo(256, 276); x.moveTo(236, 256); x.lineTo(276, 256); x.stroke(); x.strokeStyle = '#d9dde2'; x.lineWidth = 3; x.strokeRect(44, 44, 424, 424);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return std({ map: t, roughness: 0.85 }); })()); top.position.y = 0.2085; g.add(top);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.13, 10), steel); l.position.set(sx * 0.66, 0.065, sz * 0.66); g.add(l); }
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; }
     g.position.y = -0.2; const wrap = new THREE.Group(); wrap.add(g);

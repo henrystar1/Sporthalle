@@ -136,8 +136,8 @@ export class Equipment {
   makeBall(type, pos) {
     const d = BALLS[type];
     const body = P.ballBody(this.world, type, pos);
-    const mat = std({ map: this._ballTex(type), roughness: type === 'football' ? 0.45 : 0.62, bumpMap: this.noise, bumpScale: 0.15 });
-    const mesh = shadow(new THREE.Mesh(new THREE.SphereGeometry(d.r, 28, 18), mat));
+    const mat = (this._bm ||= {})[type] ||= std({ map: this._ballTex(type).map, bumpMap: this._ballTex(type).bump, bumpScale: 2.2, roughness: { football: 0.34, volleyball: 0.5, handball: 0.58 }[type] ?? 0.68 });
+    const mesh = shadow(new THREE.Mesh(new THREE.SphereGeometry(d.r, 40, 26), mat));
     return this.register('ball', body, mesh, { name: d.label, ballType: type });
   }
   _ballTex(type) { return (this._bt ||= {})[type] ||= TX.ballTexture(type); }
@@ -209,7 +209,7 @@ export class Equipment {
     const postMat = std({ map: stripe, roughness: 0.45, metalness: 0.2 });
     const hw = P.GOAL.w / 2 + 0.04, h = P.GOAL.h, d = P.GOAL.d;
     const cyl = (r, len, x, y, z, rx, rz, mat = postMat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m; };
-    const stripeRep = (m, len) => { m.material = m.material.clone(); m.material.map = m.material.map.clone(); m.material.map.repeat.set(1, len / 0.5); m.material.map.needsUpdate = true; };
+    const stripeRep = (m, len) => { m.material = m.material.clone(); m.material.map = m.material.map.clone(); m.material.map.repeat.set(1, len / 1.6); m.material.map.needsUpdate = true; };
     for (const s of [-1, 1]) {
       stripeRep(cyl(0.04, h, s * hw, h / 2, 0, 0, 0), h);
       stripeRep(cyl(0.025, d, s * hw, 0.04, -d / 2, Math.PI / 2, 0), d);
@@ -217,8 +217,8 @@ export class Equipment {
     stripeRep(cyl(0.04, hw * 2, 0, h + 0.0, 0, 0, Math.PI / 2), hw * 2);
     cyl(0.025, hw * 2, 0, 0.04, -d, 0, Math.PI / 2, this.chrome);
     // Netz
-    const netTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.clearRect(0, 0, 64, 64); x.strokeStyle = 'rgba(240,240,240,0.95)'; x.lineWidth = 3; x.strokeRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    const netMat = (rx, ry) => { const t = netTex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide }); };
+    const netTex = TX.netTexture({ w: 5 });
+    const netMat = (rx, ry) => { const t = netTex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.9, side: THREE.DoubleSide }); };
     const hb = h * 0.75, tilt = Math.atan2(h * 0.25, d);
     const back = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, hb), netMat(hw * 2 / 0.1, hb / 0.1)); back.position.set(0, hb / 2, -d); g.add(back);
     const top = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, Math.hypot(h * 0.25, d)), netMat(hw * 2 / 0.1, d / 0.1));

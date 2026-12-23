@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as P from './phys-defs.js';
 import { Avatar } from './avatar.js';
+import { GYM_TYPES } from './motion.js';
 import { Interaction } from './interaction.js';
 
 const { CANNON } = P;
@@ -67,7 +68,7 @@ class RemoteAvatar {
     if (Math.hypot(A.p[0] - Bp.p[0], A.p[2] - Bp.p[2]) > 4) for (let i = 0; i < 3; i++) c.p[i] = Bp.p[i];   // Teleport
     c.ry = A.ry + wrap(Bp.ry - A.ry) * f; c.by = A.by + wrap(Bp.by - A.by) * f;
     for (const key of ['rx', 'rz', 'sp', 'air', 'dip', 'pit', 'cr', 'ln']) c[key] = L(A[key], Bp[key]);
-    c.md = Bp.md; c.spr = Bp.spr;
+    c.md = Bp.md; c.spr = Bp.spr; c.gt = f < 0.5 ? A.gt : Bp.gt; c.gu = A.gt === Bp.gt ? L(A.gu || 0, Bp.gu || 0) : (f < 0.5 ? A.gu : Bp.gu);
     this.rig.visible = !p.ed; this.ed = !!p.ed;
     this.rig.position.set(c.p[0], c.p[1], c.p[2]); this.rig.rotation.y = c.ry;
     this.pivot.rotation.set(c.rx, 0, c.rz); this.avatarYaw.rotation.y = c.by - c.ry;
@@ -76,7 +77,7 @@ class RemoteAvatar {
     const hand = (h) => h ? { weight: h[3], grip: h[4], pos: new THREE.Vector3(h[0], h[1], h[2]).applyMatrix4(inv) } : null;
     const hh = p.h || [];
     const md = new THREE.Vector3(c.md[0], 0, c.md[1]);
-    this.avatar.update(dt, { speed: c.sp, moveDir: md, airborne: c.air, dip: c.dip, hands: { left: hand(hh[0]), right: hand(hh[1]) }, lookPitch: c.pit, pose: { crouch: c.cr, lean: c.ln }, sprint: !!c.spr });
+    this.avatar.update(dt, { speed: c.sp, moveDir: md, airborne: c.air, dip: c.dip, hands: { left: hand(hh[0]), right: hand(hh[1]) }, lookPitch: c.pit, pose: { crouch: c.cr, lean: c.ln }, sprint: !!c.spr, gym: c.gt ? { type: GYM_TYPES[c.gt], u: c.gu || 0 } : null });
   }
   dispose() { this.scene.remove(this.rig); }
 }
@@ -389,7 +390,7 @@ export class Net {
   }
   _myPose(withHands) {
     const p = this.player, b = p.body, pose = p.poseOut; if (!pose) return null;
-    return { p: [r3(p.rig.position.x), r3(p.rig.position.y), r3(p.rig.position.z)], ry: r3(p.yaw), by: r3(p.bodyYaw), rx: r3(p.pivot.rotation.x), rz: r3(p.pivot.rotation.z), sp: r3(pose.speed), md: [r3(pose.md.x), r3(pose.md.z)], air: r3(pose.airborne), dip: r3(pose.dip), pit: r3(pose.pitch), cr: r3(pose.crouch), ln: r3(pose.lean), spr: pose.sprint ? 1 : 0, ed: p.editor ? 1 : 0, h: withHands ? pose.handsW : null };
+    return { p: [r3(p.rig.position.x), r3(p.rig.position.y), r3(p.rig.position.z)], ry: r3(p.yaw), by: r3(p.bodyYaw), rx: r3(p.pivot.rotation.x), rz: r3(p.pivot.rotation.z), sp: r3(pose.speed), md: [r3(pose.md.x), r3(pose.md.z)], air: r3(pose.airborne), dip: r3(pose.dip), pit: r3(pose.pitch), cr: r3(pose.crouch), ln: r3(pose.lean), spr: pose.sprint ? 1 : 0, gt: pose.move ? GYM_TYPES.indexOf(pose.move.type) : 0, gu: pose.move ? r3(pose.move.u) : 0, ed: p.editor ? 1 : 0, h: withHands ? pose.handsW : null };
   }
   _clientUpdate(dt) {
     // eigene Kamera/Hände vom Host (Interaktion läuft dort)

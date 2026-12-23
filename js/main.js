@@ -8,6 +8,7 @@ import { buildHall } from './hall.js';
 import { buildLook } from './look.js';
 import { Equipment } from './equipment.js';
 import { Player } from './player.js';
+import { Avatar } from './avatar.js';
 import { Interaction, makeHitMark } from './interaction.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -68,6 +69,7 @@ equip.onImpact = (item, v, other, contact) => {
 const extras = new Extras({ equip, scene, world, hall, sound, toast, quality: { netCols: qname === 'low' ? 24 : 40 } });
 extras.stock();
 const input = new Input(canvas);
+Avatar.shells = Q.hair;
 const player = new Player({ scene, camera, world, sound, toast, extras });
 const inter = new Interaction({ scene, camera, world, equip, hall, player, sound, input, toast, extras });
 

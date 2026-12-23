@@ -292,38 +292,40 @@ export function rollEndTexture() {
   return toTex(c);
 }
 
+/** Bälle: jedes Pixel wird auf der Kugel berechnet, damit Felder und Nähte überall stimmen. Liefert Farbe + Höhe (Nähte vertieft) */
 export function ballTexture(type) {
-  const c = canvas(512, 256), x = c.getContext('2d');
-  const W = 512, H = 256;
-  const line = (pts, col, w) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); };
-  if (type === 'basketball') {
-    x.fillStyle = '#d8662a'; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(0,0,0,${rnd() * 0.12})`; x.fillRect(rnd() * W, rnd() * H, 1, 1); }
-    line([[0, H / 2], [W, H / 2]], '#1b1008', 5);
-    for (const u of [0, 0.5, 1]) line([[u * W, 0], [u * W, H]], '#1b1008', 5);
-    for (const u of [0.25, 0.75]) { x.strokeStyle = '#1b1008'; x.lineWidth = 5; x.beginPath(); x.ellipse(u * W, H / 2, 70, H / 2, 0, 0, 7); x.stroke(); }
-  } else if (type === 'volleyball') {
-    const cols = ['#f4d24a', '#2f63c9', '#f4d24a', '#2f63c9', '#f4d24a', '#2f63c9'];
-    for (let i = 0; i < 6; i++) { x.fillStyle = cols[i]; x.fillRect(i * W / 6, 0, W / 6, H); }
-    for (let i = 0; i < 6; i++) line([[i * W / 6, 0], [i * W / 6, H]], 'rgba(0,0,0,0.5)', 3);
-    line([[0, H * 0.33], [W, H * 0.33]], 'rgba(0,0,0,0.35)', 2); line([[0, H * 0.66], [W, H * 0.66]], 'rgba(0,0,0,0.35)', 2);
-  } else if (type === 'football') {
-    x.fillStyle = '#f2f2f2'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#16161a';
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) {
-      const cx = (i + (j % 2) * 0.5) * W / 6 + 40, cy = (j + 0.5) * H / 3;
-      x.beginPath(); for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 - Math.PI / 2; x.lineTo(cx + Math.cos(a) * 24, cy + Math.sin(a) * 24); } x.fill();
+  const W = 1024, H = 512, c = canvas(W, H), b = canvas(W, H), x = c.getContext('2d'), y = b.getContext('2d'), im = x.createImageData(W, H), bm = y.createImageData(W, H);
+  const n3 = (v) => { const l = Math.hypot(...v); return v.map(k => k / l); }, dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), sm = (v, lo, hi) => { v = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); return v * v * (3 - 2 * v); };
+  // Ikosaeder: 12 Ecken (Fünfecke) und 20 Flächenmitten (Sechsecke) = klassischer 32-Felder-Ball
+  const g = (1 + Math.sqrt(5)) / 2, P5 = []; for (const s of [-1, 1]) for (const t of [-1, 1]) P5.push(n3([0, s, t * g]), n3([s, t * g, 0]), n3([t * g, 0, s]));
+  const P6 = []; for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) if (dot(P5[i], P5[j]) > 0.4 && dot(P5[j], P5[k]) > 0.4 && dot(P5[i], P5[k]) > 0.4) P6.push(n3([0, 1, 2].map(q => P5[i][q] + P5[j][q] + P5[k][q])));
+  const soccer = (d) => { // [Fünfeck?, Abstand zur Naht]
+    let m1 = -9, m2 = -9, pent = false; for (const q of P5) { const v = dot(d, q) + 0.0215; if (v > m1) { m2 = m1; m1 = v; pent = true; } else if (v > m2) m2 = v; } for (const q of P6) { const v = dot(d, q); if (v > m1) { m2 = m1; m1 = v; pent = false; } else if (v > m2) m2 = v; } return [pent, (m1 - m2) * 1.3]; };
+  const col = { basketball: ['#c8591f', '#17100b'], football: ['#f4f4f2', '#17181c'], handball: ['#e8e3d6', '#1f56b5', '#d8352b'], volleyball: ['#f6cf3a', '#2458bd', '#f3f3ef'] }[type].map(hex);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const th = (j + 0.5) / H * Math.PI, ph = (i + 0.5) / W * Math.PI * 2, d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)], k = (j * W + i) * 4;
+    let C, seam = 1, grain = rnd(), hgt = 0;
+    if (type === 'basketball') { // zwei Großkreise + zwei gebogene Nähte
+      const e = Math.min(Math.abs(d[1]), Math.abs(d[0]), Math.abs(Math.abs(d[2]) - (0.60 + 0.42 * d[0] * d[0]) * 1.0)); seam = sm(e, 0.012, 0.024); C = col[0].map((v, q) => v + (col[1][q] - v) * (1 - seam)); hgt = (grain > 0.55 ? 0.35 : 0) * seam; C = C.map(v => v * (0.93 + grain * 0.1));
+    } else if (type === 'football') { const [p, e] = soccer(d); seam = sm(e, 0.0, 0.022); C = (p ? col[1] : col[0]).map(v => v * (0.72 + 0.28 * seam)); hgt = grain * 0.05; }
+    else if (type === 'handball') { const [p, e] = soccer(d); seam = sm(e, 0.0, 0.026); C = (p ? col[2] : Math.abs(d[1]) < 0.45 ? col[1] : col[0]).map(v => v * (0.7 + 0.3 * seam) * (0.95 + grain * 0.07)); hgt = grain * 0.25; }
+    else { // Volleyball: sechs Seiten mit je drei Bahnen, abwechselnd gedreht
+      const a = d.map(Math.abs), f = a[0] > a[1] && a[0] > a[2] ? 0 : a[1] > a[2] ? 1 : 2, u = Math.atan(d[(f + 1) % 3] / a[f]) / (Math.PI / 4), v = Math.atan(d[(f + 2) % 3] / a[f]) / (Math.PI / 4), q = u * 1.5 + 1.5, band = Math.min(2, Math.floor(q)); 
+      const e = Math.min(Math.abs(q - 1), Math.abs(q - 2), (1 - Math.abs(u)) * 1.5, (1 - Math.abs(v)) * 1.5); seam = sm(e, 0.0, 0.06); C = (band === 1 ? col[2] : (band === 0) === (d[f] > 0) ? col[0] : col[1]).map(k2 => k2 * (0.74 + 0.26 * seam)); hgt = ((i + j) % 6 < 1 ? 0 : 0.08) + grain * 0.05;
     }
-    x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 2;
-    for (let i = 0; i < 12; i++) { x.beginPath(); x.moveTo(i * W / 12, 0); x.lineTo(i * W / 12 + 20, H); x.stroke(); }
-  } else { // Handball: Harz-Beige mit blauen Feldern
-    x.fillStyle = '#d6b27c'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#2459b8';
-    for (let i = 0; i < 4; i++) { x.beginPath(); x.ellipse((i + 0.5) * W / 4, H / 2, W / 12, H * 0.38, 0, 0, 7); x.fill(); }
-    for (let i = 0; i < 4; i++) line([[i * W / 4, 0], [i * W / 4, H]], 'rgba(0,0,0,0.5)', 3);
-    for (let i = 0; i < 6000; i++) { x.fillStyle = `rgba(0,0,0,${rnd() * 0.08})`; x.fillRect(rnd() * W, rnd() * H, 1, 1); }
+    for (let q = 0; q < 3; q++) im.data[k + q] = C[q]; im.data[k + 3] = 255; const hv = 90 * seam + 120 * hgt + 40; bm.data[k] = bm.data[k + 1] = bm.data[k + 2] = hv; bm.data[k + 3] = 255;
   }
-  return toTex(c, { aniso: 4 });
+  x.putImageData(im, 0, 0); y.putImageData(bm, 0, 0);
+  return { map: toTex(c, { aniso: 4 }), bump: toTex(b, { srgb: false, aniso: 2 }) };
+}
+
+/** Geknüpftes Netz (weiche Kanten, bleibt auch aus der Ferne sichtbar). diamond = Rautenmuster wie am Korb */
+export function netTexture({ diamond = false, w = 5, color = '#f4f4f2' } = {}) {
+  const c = canvas(64, 64), x = c.getContext('2d'); x.strokeStyle = color; x.fillStyle = color; x.lineWidth = w; x.lineCap = 'round';
+  const l = (a, b, d, e) => { x.beginPath(); x.moveTo(a, b); x.lineTo(d, e); x.stroke(); };
+  if (diamond) { l(-4, 28, 36, 68); l(28, -4, 68, 36); l(-4, 36, 36, -4); l(28, 68, 68, 28); for (const [a, b] of [[32, 0], [32, 64], [0, 32], [64, 32]]) { x.beginPath(); x.arc(a, b, w * 0.9, 0, 7); x.fill(); } }
+  else { l(0, 0, 64, 0); l(0, 64, 64, 64); l(0, 0, 0, 64); l(64, 0, 64, 64); for (const [a, b] of [[0, 0], [64, 0], [0, 64], [64, 64]]) { x.beginPath(); x.arc(a, b, w * 1.1, 0, 7); x.fill(); } }
+  return toTex(c, { aniso: 16 });
 }
 
 export function noiseBump() {

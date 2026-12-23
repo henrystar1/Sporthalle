@@ -38,9 +38,9 @@ export const PLAYER = {
 };
 
 // Grafikstufen: pr = max. Pixelverhältnis, shadow = Schattenkarte (0 = aus), aa = Kantenglättung, lights = zusätzliche Punktlichter,
-// refl = Auflösung der Bodenspiegelung (0 = aus), day = Schattenkarte der Sonne (0 = keine Sonne), dayLive = Sonnenschatten bewegen sich mit, beams = Lichtstrahlen + Staub
+// hair = Haarschichten der Figuren, refl = Auflösung der Bodenspiegelung (0 = aus), day = Schattenkarte der Sonne (0 = keine Sonne), dayLive = Sonnenschatten bewegen sich mit, beams = Lichtstrahlen + Staub
 export const QUALITY = {
-  low:    { label: 'Niedrig', pr: 1,   shadow: 0,    aa: false, lights: false, env: 0.6, refl: 0, day: 0, dayLive: false, beams: false },
-  medium: { label: 'Mittel',  pr: 1.5, shadow: 1024, aa: true,  lights: true,  env: 0.6, refl: 0.35, day: 1024, dayLive: false, beams: false },
-  high:   { label: 'Hoch',    pr: 2,   shadow: 2048, aa: true,  lights: true,  env: 0.6, refl: 0.5, day: 4096, dayLive: true, beams: true },
+  low:    { label: 'Niedrig', pr: 1,   shadow: 0,    aa: false, lights: false, env: 0.6, hair: 7, refl: 0, day: 0, dayLive: false, beams: false },
+  medium: { label: 'Mittel',  pr: 1.5, shadow: 1024, aa: true,  lights: true,  env: 0.6, hair: 11, refl: 0.35, day: 1024, dayLive: false, beams: false },
+  high:   { label: 'Hoch',    pr: 2,   shadow: 2048, aa: true,  lights: true,  env: 0.6, hair: 16, refl: 0.5, day: 4096, dayLive: true, beams: true },
 };

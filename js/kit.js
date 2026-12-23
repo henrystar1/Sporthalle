@@ -12,7 +12,7 @@ export const LABELS = {
 };
 export const TARGETS = ['front', 'back', 'armL', 'armR', 'pantsF', 'pantsB'];
 export const PATTERNS = [['none', 'Einfarbig'], ['hstripes', 'Querstreifen'], ['vstripes', 'Längsstreifen'], ['band', 'Brustband'], ['half', 'Zweigeteilt'], ['yoke', 'Schulterpartie'], ['sleeves', 'Andere Ärmel'], ['sash', 'Schärpe'], ['gradient', 'Verlauf']];
-export const DEFAULT_KIT = () => ({ shirt: '#1e5aa8', pants: '#1b1f27', socks: '#f2f2f2', shoes: '#f5f5f7', pattern: 'none', color2: '#ffffff', logos: {}, imported: null });
+export const DEFAULT_KIT = () => ({ shirt: '#1e5aa8', pants: '#1b1f27', socks: '#f2f2f2', shoes: '#f5f5f7', pattern: 'none', color2: '#ffffff', logos: {}, imported: null, look: { body: -1, style: -1, hair: -1, skin: -1 } });   // look: -1 = aus dem Namen
 
 const isShirt = (k) => k === 'front' || k === 'back' || k === 'armL' || k === 'armR';
 const imgCache = new Map();
@@ -96,7 +96,7 @@ export function renderAtlas(kit, { labels = false, canvas = null, size = SIZE } 
 export function kitForNet(kit) {
   if (!kit) return null;
   const c = renderAtlas(kit, { size: 512 });
-  return { colors: { shirt: kit.shirt, pants: kit.pants, socks: kit.socks, shoes: kit.shoes }, atlas: c.toDataURL('image/jpeg', 0.88) };
+  return { colors: { shirt: kit.shirt, pants: kit.pants, socks: kit.socks, shoes: kit.shoes, look: kit.look }, atlas: c.toDataURL('image/jpeg', 0.88) };
 }
 export function saveKit(kit) { try { localStorage.setItem('sh_kit', JSON.stringify(kit)); } catch (_) {} }
 export function loadKit() { try { const k = JSON.parse(localStorage.getItem('sh_kit') || 'null'); return k ? Object.assign(DEFAULT_KIT(), k) : null; } catch (_) { return null; } }
