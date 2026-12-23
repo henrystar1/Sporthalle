@@ -423,18 +423,28 @@ export class Extras {
     this.world.addBody(body);
     const mesh = shadow(new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.3, 2.4, 3, 0.05), this.equip.matMaterial(color)));
     const hnd = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.012, 0.05), std({ color: 0x0e1114, roughness: 0.8 })); hnd.position.set(0, 0.0, 1.201); mesh.add(hnd);
+    const vel = std({ color: 0x1a1d22, roughness: 0.95 });
+    for (const sx of [-1, 1]) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.09, 2.1), vel); v.position.set(sx * 0.752, 0, 0); mesh.add(v); }
+    for (const sz of [-1, 1]) { const v = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.09, 0.008), vel); v.position.set(0, 0, sz * 1.202); mesh.add(v); }
     return this._reg('bigmat', body, mesh, { name: 'Große Weichbodenmatte', _m0: 30 });
   }
+  /** Mattenwagen für aufrecht stehende Matten: schmale Bodenplatte, in der Mitte eine hohe, dünne Trennwand, links und rechts steht je eine Matte (abnehmbar) */
   makeSideMatCart(pos, yaw = 0) {
-    const deck = { x: 0.6, y: 0.06, z: 1.4 }, handleZ = 1.5;
-    const body = P.cartBody(this.world, pos, yaw, { mass: 55, deck, handleZ });
+    const deck = { x: 0.38, y: 0.05, z: 1.4 }, handleZ = 1.5, panelH = 1.7;
+    const body = P.cartBody(this.world, pos, yaw, { mass: 55, deck, handleZ, extra: (b) => b.addShape(new CANNON.Box(V(0.016, panelH / 2, 1.3)), V(0, deck.y + panelH / 2, 0)) });
     const mesh = this.equip._cartMesh(deck, handleZ, { color: 0x3b4756 });
-    const it = this._reg('cart', body, mesh, { name: 'Seitenmattenwagen', handleLocal: mesh.userData.handlePoint.clone(), casters: true });
+    // Trennwand (Stahlrahmen mit Holzfüllung) und niedrige Randleisten, die die Matten unten halten
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.03, panelH, 2.6), this.woodLight); panel.position.y = deck.y + panelH / 2; mesh.add(panel);
+    const fr = std({ color: 0x3b4756, roughness: 0.45, metalness: 0.7 });
+    for (const y of [deck.y + 0.02, deck.y + panelH - 0.02]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 2.66), fr); r.position.y = y; mesh.add(r); }
+    for (const z of [-1.3, 1.3]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, panelH, 0.04), fr); r.position.set(0, deck.y + panelH / 2, z); mesh.add(r); }
+    for (const sx of [-1, 1]) { const lip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 2.6), fr); lip.position.set(sx * (deck.x - 0.01), deck.y + 0.06, 0); mesh.add(lip); for (const sz of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.02), fr); st.position.set(sx * 0.17, deck.y + 0.06, sz * 1.29); mesh.add(st); } }
+    const it = this._reg('cart', body, mesh, { name: 'Weichbodenmattenwagen', handleLocal: mesh.userData.handlePoint.clone(), casters: true });
     const rq = new CANNON.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI / 2);
-    const ly = deck.y + 0.75 + 0.01;
+    const ly = deck.y + 0.75 + 0.006;
     this.addMounts(it, [
-      { lp: V(deck.x + 0.17, ly, 0), lq: rq, kinds: ['bigmat'], sym: true },
-      { lp: V(-deck.x - 0.17, ly, 0), lq: rq, kinds: ['bigmat'], sym: true },
+      { lp: V(0.176, ly, 0), lq: rq, kinds: ['bigmat'], sym: true },
+      { lp: V(-0.176, ly, 0), lq: rq, kinds: ['bigmat'], sym: true },
     ]);
     const cols = ['#2a5db8', '#b83a2a'];
     it.mounts.forEach((s, i) => {
@@ -540,14 +550,20 @@ export class Extras {
     for (const x of [-1.0, 1.0]) body.addShape(new CANNON.Box(V(0.025, 0.19, 0.12)), V(x, 0, 0));
     body.quaternion.setFromEuler(0, yaw, 0);
     body.userData = { surface: 'wood', kind: 'bench', sfx: 'wood' }; body.collisionFilterGroup = P.GROUP.LOW; this.world.addBody(body);   // LOW: begehbar wie Matten/Balken
-    const g = new THREE.Group();
-    const seat = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.04, 0.28, 2, 0.012), this.woodLight); seat.position.y = 0.19; g.add(seat);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.042, 0.05), new THREE.MeshStandardMaterial({ color: 0xc23a2e, roughness: 0.7 })); stripe.position.y = 0.19; g.add(stripe);
+    const g = new THREE.Group(), steel = this.metal;
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.04, 0.28, 3, 0.016), this.woodLight); seat.position.y = 0.19; g.add(seat);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.043, 0.05), new THREE.MeshStandardMaterial({ color: 0xc23a2e, roughness: 0.6 })); stripe.position.y = 0.19; g.add(stripe);
+    for (const z of [-0.075, 0.075]) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.002, 0.004), new THREE.MeshStandardMaterial({ color: 0x6a4a28, roughness: 0.9 })); l.position.set(0, 0.2115, z * 1.6); g.add(l); }
     for (const x of [-1.0, 1.0]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.24), this.wood); leg.position.set(x, 0, 0); g.add(leg);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.3), this.equip.rubber); foot.position.set(x, -0.19, 0); g.add(foot);
+      // Gestell: zwei geneigte Holzstützen + Querholm, Gummifüße
+      for (const z of [-0.11, 0.11]) { const leg = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.38, 0.03, 2, 0.008), this.wood); leg.position.set(x, -0.005, z); leg.rotation.x = z > 0 ? -0.05 : 0.05; g.add(leg); }
+      const top = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.04, 0.26, 2, 0.01), this.wood); top.position.set(x, 0.155, 0); g.add(top);
+      const foot = new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.025, 0.3, 2, 0.008), this.equip.rubber); foot.position.set(x, -0.19, 0); g.add(foot);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.22), steel); brace.position.set(x, -0.1, 0); g.add(brace);
+      // Einhängehaken (Sprossenwand)
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12, Math.PI * 1.2), steel); hook.position.set(x, 0.15, 0.15); hook.rotation.y = Math.PI / 2; g.add(hook);
     }
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.035, 0.03), this.metal); rail.position.set(0, -0.12, 0); g.add(rail);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 2.0, 10), steel); rail.rotation.z = Math.PI / 2; rail.position.set(0, -0.12, 0); g.add(rail);
     return this._reg('bench', body, shadow(g), { name: 'Bank', horizontal: true, _m0: 22 });
   }
   makeParallel(pos, yaw = 0) {

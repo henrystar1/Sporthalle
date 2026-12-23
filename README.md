@@ -131,3 +131,9 @@ Im Startmenü (auch über Esc/☰): **👕 Ankleidezimmer** mit 3D-Vorschau (zie
 - **Logo/Bild** auf Bauch, Rücken, Ärmel oder Hose: auf der Fläche ziehen = verschieben, Mausrad/zwei Finger/Regler = Größe, Drehung, weißen Hintergrund entfernen, Logo in beliebiger Farbe einfärben.
 - **PNG:** „Beispiel-PNG (beschriftet)“ lädt eine 1024×1024-Vorlage mit den Feldern BAUCH, RÜCKEN, ÄRMEL LINKS/RECHTS, HOSE; „Mein Design als PNG“ speichert das aktuelle Outfit (Logo an der richtigen Stelle); „PNG importieren“ setzt ein bearbeitetes PNG direkt als Outfit ein.
 - Das Outfit wird im Browser gespeichert und in Lobbys an alle Mitspieler übertragen. In Teamspielen zeigt das Trikot die Teamfarbe, Hose/Schuhe bleiben dein Outfit.
+
+## Grafik-Update (Geräte, Avatar)
+- Weichbodenmattenwagen: schmale Bodenplatte mit hoher Trennwand in der Mitte, links und rechts steht je eine Matte aufrecht (abnehmbar).
+- Matten mit Kunstleder-Narbung, Kederrand, Doppelnaht, Ösen, Klettstreifen und Griffen; Turnbank mit Gestell, Haken und Zierleisten.
+- Hose/Bauch: Trikot fällt mit Saum über den Hosenbund, Gummibund mit eigener Farbe.
+- Kastenball: Bots nehmen die Turmbälle nicht mehr weg, solange der Turm steht.

@@ -220,14 +220,23 @@ export function feltTexture() { // Akustikpaneel (Filz mit Rahmen)
 }
 
 // ---------------------------------------------------------------- Geräte
-export function fabricTexture(color) { // Weichbodenmatte: Kunstleder mit Naht
+export function fabricTexture(color) { // Weichbodenmatte: Kunstleder mit Narbung, Steppnaht und Kederkante
   const c = canvas(512, 256), x = c.getContext('2d');
   x.fillStyle = color; x.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 20000; i++) { const v = rnd() > 0.5 ? 0 : 255; x.fillStyle = `rgba(${v},${v},${v},0.045)`; x.fillRect(rnd() * 512, rnd() * 256, 1, 1); }
-  x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 2; x.setLineDash([6, 4]);
-  x.strokeRect(8, 8, 496, 240);
-  x.setLineDash([]); x.strokeStyle = 'rgba(0,0,0,0.12)';
-  for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(8, i * 64); x.lineTo(504, i * 64); x.stroke(); }
+  // Lederkörnung (feine Narben)
+  for (let i = 0; i < 7000; i++) { const px = rnd() * 512, py = rnd() * 256, r = 0.8 + rnd() * 1.6; x.fillStyle = `rgba(0,0,0,${0.03 + rnd() * 0.06})`; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.fillStyle = `rgba(255,255,255,${0.02 + rnd() * 0.04})`; x.beginPath(); x.arc(px - 0.6, py - 0.6, r * 0.7, 0, 7); x.fill(); }
+  // leichter Glanzverlauf und dunklere Ränder (Wölbung)
+  const gr = x.createRadialGradient(256, 128, 40, 256, 128, 300); gr.addColorStop(0, 'rgba(255,255,255,0.10)'); gr.addColorStop(1, 'rgba(0,0,0,0.20)'); x.fillStyle = gr; x.fillRect(0, 0, 512, 256);
+  // Kederrand: dunkle Rinne + Doppelnaht
+  x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 3; x.setLineDash([]); x.strokeRect(5, 5, 502, 246);
+  x.strokeStyle = 'rgba(255,255,255,0.55)'; x.lineWidth = 1.6; x.setLineDash([7, 4]); x.strokeRect(12, 12, 488, 232); x.strokeRect(17, 17, 478, 222);
+  // Steppnähte quer (Polsterabschnitte)
+  x.setLineDash([]); x.strokeStyle = 'rgba(0,0,0,0.30)'; x.lineWidth = 2;
+  for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(17, i * 64); x.lineTo(495, i * 64); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 1.2; x.setLineDash([6, 4]);
+  for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(17, i * 64 + 4); x.lineTo(495, i * 64 + 4); x.stroke(); }
+  // kleine Lüftungsösen
+  x.setLineDash([]); for (const [px, py] of [[40, 40], [472, 40], [40, 216], [472, 216]]) { x.fillStyle = 'rgba(0,0,0,0.5)'; x.beginPath(); x.arc(px, py, 5, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,255,255,0.5)'; x.lineWidth = 1.5; x.stroke(); }
   return toTex(c);
 }
 

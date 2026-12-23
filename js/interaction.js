@@ -139,6 +139,7 @@ export class Interaction {
     this._takeBall(best);
   }
   _takeBall(best) {
+    if (best.noPick) return;
     const fresh = best.live && best.thrower !== undefined && best.thrower !== this.pid;
     this._holdBall(best); this.catchUntil = 0;
     if (fresh) { this.onCatch?.(best); this.toast('Gefangen!'); }
@@ -314,6 +315,7 @@ export class Interaction {
     it.thrower = this.pid; it.live = true; this.onThrow?.(it); this.sound.bounce(b.position, it.ballType, 5);
   }
   _holdBall(it) {
+    if (it.noPick) return;
     if (this._sp()?.noHold) { this._bump(it); this.catchUntil = 0; return; }
     if (performance.now() < (this.noGrabUntil || 0)) return;
     const b = it.body; it.holder = this;

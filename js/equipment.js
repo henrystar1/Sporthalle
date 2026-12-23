@@ -63,6 +63,10 @@ export class Equipment {
     rim.position.set(0, 0.0, P.MAT.hz); mesh.add(rim);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.045), std({ color: 0x0e1114, roughness: 0.8 }));
     handle.position.set(0, 0.0, -P.MAT.hz - 0.001); mesh.add(handle);
+    // Klettstreifen an den Längsseiten + Tragegriffe an beiden Enden
+    const velcro = std({ color: 0x1a1d22, roughness: 0.95 });
+    for (const sx of [-1, 1]) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.07, P.MAT.hz * 2 - 0.25), velcro); v.position.set(sx * (P.MAT.hx + 0.002), 0, 0); mesh.add(v); }
+    for (const sz of [-1, 1]) for (const sx of [-0.25, 0.25]) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 14, Math.PI), velcro); l.position.set(sx, 0, sz * (P.MAT.hz + 0.004)); l.rotation.y = sz > 0 ? 0 : Math.PI; l.rotation.z = Math.PI / 2 * 0; mesh.add(l); }
     return this.register('mat', body, mesh, { name: 'Weichbodenmatte' });
   }
 

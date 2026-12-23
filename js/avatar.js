@@ -82,12 +82,16 @@ export class Avatar {
     // Rumpf (Ursprung = Boden zwischen den Füßen, +z nach hinten, Blick = -z)
     // Ein geformter Oberkörper: schmale Taille, breiter Brustkorb, Schultern/Trapez laufen in den Hals
     this.torso = new THREE.Group(); this.root.add(this.torso);
-    const tp = [[-0.22, 0.150], [-0.17, 0.146], [-0.10, 0.138], [0.0, 0.152], [0.08, 0.172], [0.17, 0.186], [0.25, 0.178], [0.29, 0.13], [0.315, 0.062], [0.325, 0.05]];
-    const tg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.22), ...tp.map(([y, r]) => new THREE.Vector2(r, y)), new THREE.Vector2(0.0005, 0.325)], 28);
-    const body = mk(uvFrontBack(tg, REGIONS.front, REGIONS.back, 0.19, -0.22, 0.325), shirt); body.scale.set(1.0, 1.0, 0.62); this.torso.add(body);
+    const tp = [[-0.24, 0.160], [-0.215, 0.161], [-0.17, 0.148], [-0.10, 0.138], [0.0, 0.152], [0.08, 0.172], [0.17, 0.186], [0.25, 0.178], [0.29, 0.13], [0.315, 0.062], [0.325, 0.05]];
+    const tg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.24), ...tp.map(([y, r]) => new THREE.Vector2(r, y)), new THREE.Vector2(0.0005, 0.325)], 28);
+    const body = mk(uvFrontBack(tg, REGIONS.front, REGIONS.back, 0.19, -0.24, 0.325), shirt); body.scale.set(1.0, 1.0, 0.62); this.torso.add(body);
     this.pelvis = new THREE.Group(); this.root.add(this.pelvis);
     const pg = new THREE.LatheGeometry([new THREE.Vector2(0.0005, -0.11), new THREE.Vector2(0.12, -0.105), new THREE.Vector2(0.158, -0.04), new THREE.Vector2(0.165, 0.03), new THREE.Vector2(0.15, 0.09), new THREE.Vector2(0.0005, 0.1)], 24);
-    const pm = mk(uvFrontBack(pg, REGIONS.pantsF, REGIONS.pantsB, 0.165, -0.11, 0.1), shorts); pm.scale.set(1, 1, 0.66); this.pelvis.add(pm);
+    const pm = mk(uvFrontBack(pg, REGIONS.pantsF, REGIONS.pantsB, 0.165, -0.11, 0.1), shorts); pm.scale.set(1, 1, 0.68); this.pelvis.add(pm);
+    // Bund: leicht hellerer Gummizug mit Kordel, sitzt unter dem Trikotsaum
+    const band = new THREE.MeshStandardMaterial({ color: 0x2a303a, roughness: 0.8 }); this.mats.band = band;
+    const bg = new THREE.LatheGeometry([[0.0005, 0.045], [0.152, 0.045], [0.159, 0.06], [0.159, 0.095], [0.152, 0.108], [0.0005, 0.108]].map(([r, y]) => new THREE.Vector2(r, y)), 24);
+    const bm = mk(bg, band); bm.scale.set(1, 1, 0.68); this.pelvis.add(bm);
     // Kopf nur für den Schatten (unsichtbar)
     const headMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.head = mk(new THREE.SphereGeometry(0.1, 12, 10), headMat); this.root.add(this.head);
@@ -238,7 +242,7 @@ export class Avatar {
     const shirtCol = this._team || kc?.shirt || '#1e5aa8';
     set(m.shirt, shirtCol, this._team ? null : t);
     m.shirtFlat.color.set(shirtCol);
-    set(m.shorts, kc?.pants || '#1b1f27', t);
+    set(m.shorts, kc?.pants || '#1b1f27', t); m.band.color.set(kc?.pants || '#1b1f27').offsetHSL(0, 0, 0.07);
     m.sock.color.set(kc?.socks || '#f2f2f2'); m.shoe.color.set(kc?.shoes || '#f5f5f7');
   }
   setThirdPerson(on) { this.headVis.visible = on; this.neck.visible = on; }
