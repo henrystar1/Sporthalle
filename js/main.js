@@ -5,6 +5,7 @@ import { HALL, QUALITY } from './config.js';
 import { Extras } from './equipment2.js';
 import * as P from './phys-defs.js';
 import { buildHall } from './hall.js';
+import { buildLook } from './look.js';
 import { Equipment } from './equipment.js';
 import { Player } from './player.js';
 import { Interaction, makeHitMark } from './interaction.js';
@@ -28,7 +29,7 @@ const Q = QUALITY[qname];
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, params.has('lowres') ? 1 : Q.pr));
 renderer.shadowMap.enabled = Q.shadow > 0; renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.autoUpdate = true;
 
@@ -48,7 +49,14 @@ const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('on');
 const world = P.createWorld();
 P.addFloorAndWalls(world, HALL.L, HALL.W);
 const hall = buildHall(scene, world);
+const look = buildLook(scene, hall, Q);
 const sound = new Sound();
+hall.daylight.visible = hall.daylight.castShadow = Q.day > 0;
+if (Q.day) { hall.daylight.shadow.mapSize.set(Q.day, Q.day); hall.daylight.shadow.autoUpdate = false; hall.daylight.shadow.needsUpdate = true; }
+{ // Umgebungslicht aus der Halle selbst: Lampen, Fenster und Holz spiegeln sich in Geräten und Bällen
+  const old = scene.environment; look.deco.updateMatrixWorld(true); hall.group.updateMatrixWorld(true);
+  scene.environment = pmrem.fromScene(scene, 0.03, 0.1, 100, { position: new THREE.Vector3(0, 2.5, 0) }).texture; old.dispose();
+}
 if (Q.shadow) { hall.sun.shadow.mapSize.set(Q.shadow, Q.shadow); hall.sun.shadow.map?.dispose(); hall.sun.shadow.map = null; }
 hall.garageLights.forEach((l, i) => { l.visible = Q.lights || i % 2 === 0; if (!Q.shadow) l.castShadow = false; });
 const equip = new Equipment(scene, world);
@@ -66,7 +74,7 @@ const inter = new Interaction({ scene, camera, world, equip, hall, player, sound
 const net = new Net({ scene, world, equip, extras, hall, player, inter, input, camera, toast, sound });
 const game = new Game({ net, equip, extras, scene, player, camera, toast });
 let ui = null;
-extras.onBasket = (ball, i) => { net._bc({ t: 'ev', k: 'hoop', i }); game.onBasket(ball, i); };
+extras.onBasket = (ball, i) => { look.flash(0x3dff8a); net._bc({ t: 'ev', k: 'hoop', i }); game.onBasket(ball, i); };
 const editor = new Editor({ scene, camera, player, world, equip, extras, net, game, input, inter, toast });
 const bots = new Bots({ net, equip, game, toast }); window.__bots = bots;
 let bstage = 0; // 0 normal, 1 Editor (fliegen), 2 Baumodus (laufen, 90°-Raster)
@@ -181,7 +189,7 @@ function frame() {
 
   // Sonne/Schatten folgt dem Spieler
   const px = player.body.position.x, pz = player.body.position.z;
-  hall.sun.position.set(px + 6, 22, pz + 5); hall.sun.target.position.set(px, 0, pz);
+  hall.sun.position.set(px + 3, 22, pz + 2.4); hall.sun.target.position.set(px, 0, pz);
 
   // Audio: Listener + Dauergeräusche
   camera.getWorldDirection(_fwd); camera.getWorldPosition(_p);
@@ -195,7 +203,7 @@ function frame() {
 
   net.collectInput(input);
   input.endFrame();
-  renderer.render(scene, camera);
+  look.update(dt, game); look.contact(equip.items, player, net.players); look.render(renderer, camera, equip.items);
 
   frames++; acc += dt; if (acc > 1) { stats.fps = Math.round(frames / acc); frames = 0; acc = 0; }
   requestAnimationFrame(frame);

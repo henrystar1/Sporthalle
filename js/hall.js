@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HALL } from './config.js';
 import * as TX from './textures.js';
+import { SKYLIGHTS, SUN_DIR } from './look.js';
 import { staticBox, GROUP, CANNON } from './phys-defs.js';
 
 const M = (opts) => new THREE.MeshStandardMaterial(opts);
@@ -21,7 +22,7 @@ export function buildHall(scene, world) {
 
   // ---------------------------------------------------------------- Boden
   const ft = TX.floorTextures();
-  const floorMat = M({ map: ft.map, bumpMap: ft.bump, bumpScale: 0.35, roughness: 0.52, metalness: 0.0 });
+  const floorMat = M({ map: ft.map, bumpMap: ft.bump, bumpScale: 0.35, roughness: 0.42, metalness: 0.0 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'floor'; hall.add(floor);
 
@@ -40,10 +41,16 @@ export function buildHall(scene, world) {
   const plaster = TX.plasterTexture(); plaster.repeat.set(10, 3);
   const plasterMat = M({ map: plaster, roughness: 0.92 });
   const slat = TX.slatTexture();
-  const slatMat = (rx, ry) => M({ map: TX.tiled(slat, rx, ry), roughness: 0.62 });
+  const slatMat = (rx, ry) => M({ color: 0xd6c6b4, map: TX.tiled(slat, rx, ry), roughness: 0.62 });
   const felt = TX.feltTexture();
-  const feltMat = M({ map: felt, roughness: 1 });
   const concrete = M({ map: TX.concreteTexture(), roughness: 0.95 });
+
+  // Akustikpaneele: ein Material, je Wandstück eine Instanz-Gruppe (statt vieler Einzelobjekte)
+  const panelMat = M({ map: felt, roughness: 1 }), panelGeo = new THREE.BoxGeometry(1.8, 1.5, 0.06), dummy = new THREE.Object3D();
+  function addPanels(g, list) {
+    const m = new THREE.InstancedMesh(panelGeo, panelMat, list.length); m.receiveShadow = true;
+    list.forEach(([x, y], i) => { dummy.position.set(x, y, 0.13); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }); g.add(m);
+  }
 
   // helper: Wandstück mit Holzverkleidung (unten bis 2,6 m), Putz darüber, Akustikpaneele im oberen Bereich
   function wallSegment(x0, x1, z, rotY = 0, { lowerH = 2.6, upperTo = H, panels = true } = {}) {
@@ -53,27 +60,23 @@ export function buildHall(scene, world) {
     const upper = add(box(w, upperTo - lowerH, 0.2), plasterMat, 0, lowerH + (upperTo - lowerH) / 2, 0, { parent: g });
     if (panels) {
       const n = Math.max(1, Math.floor(w / 2.6));
-      const pw = 1.8, spacing = w / n;
-      for (let i = 0; i < n; i++) {
-        const pmat = M({ map: feltTexClone(felt), roughness: 1 });
-        add(box(pw, 1.5, 0.06), pmat, -w / 2 + spacing * (i + 0.5), 4.4, 0.13, { parent: g });
-        add(box(pw, 1.5, 0.06), pmat, -w / 2 + spacing * (i + 0.5), 6.4, 0.13, { parent: g });
-      }
+      const spacing = w / n, list = [];
+      for (let i = 0; i < n; i++) for (const y of [4.4, 6.4]) list.push([-w / 2 + spacing * (i + 0.5), y]);
+      addPanels(g, list);
     }
     return g;
   }
-  function feltTexClone(t) { const c = t.clone(); c.needsUpdate = true; return c; }
 
   // Südwand (z = +hz): Innenseite zeigt nach -z -> Gruppe um π drehen
-  wallSegment(-hx, hx, hz + 0.1, Math.PI);
+  wallSegment(-hx, hx, hz + 0.1, Math.PI, { panels: false }); // Fensterband: look.js
   // Ostwand / Westwand
   const sideWall = (x, rot) => {
     const g = new THREE.Group(); g.position.set(x, 0, 0); g.rotation.y = rot; hall.add(g);
     const lower = add(box(W + 0.4, 2.6, 0.2), slatMat(W / 2, 1.6), 0, 1.3, 0, { parent: g });
     const upper = add(box(W + 0.4, H - 2.6, 0.2), plasterMat, 0, 2.6 + (H - 2.6) / 2, 0, { parent: g });
-    for (let i = 0; i < 8; i++) for (const y of [4.4, 6.4]) {
-      add(box(1.8, 1.5, 0.06), M({ map: feltTexClone(felt), roughness: 1 }), -W / 2 + 1.4 + i * 2.9, y, 0.13, { parent: g });
-    }
+    const list = []; // Mitte bleibt frei für die Anzeigetafel
+    for (const i of [0, 1, 2]) for (const s of [-1, 1]) for (const y of [4.4, 6.4]) list.push([s * (W / 2 - 1.6 - i * 2.9), y]);
+    addPanels(g, list);
     return g;
   };
   sideWall(hx + 0.1, -Math.PI / 2);
@@ -91,38 +94,38 @@ export function buildHall(scene, world) {
   for (const [a, b] of openings) {
     add(box(b - a, H - HALL.doorH, 0.2), plasterMat, (a + b) / 2, HALL.doorH + (H - HALL.doorH) / 2, wz - 0.1);
     // Torrahmen
-    add(box(0.12, HALL.doorH + 0.1, 0.26), baseMat, a - 0.06, HALL.doorH / 2, wz - 0.1);
-    add(box(0.12, HALL.doorH + 0.1, 0.26), baseMat, b + 0.06, HALL.doorH / 2, wz - 0.1);
-    add(box(b - a + 0.24, 0.12, 0.26), baseMat, (a + b) / 2, HALL.doorH + 0.05, wz - 0.1);
+    add(box(0.14, HALL.doorH + 0.1, 0.26), baseMat, a - 0.05, HALL.doorH / 2, wz - 0.1);
+    add(box(0.14, HALL.doorH + 0.1, 0.26), baseMat, b + 0.05, HALL.doorH / 2, wz - 0.1);
+    add(box(b - a + 0.24, 0.14, 0.26), baseMat, (a + b) / 2, HALL.doorH + 0.04, wz - 0.1);
   }
 
   // ---------------------------------------------------------------- Decke, Träger, Oberlichter, Lampen
-  const ceilMat = M({ color: 0xdedcd6, roughness: 0.95 });
+  const ceilMat = M({ color: 0xd3e2ee, roughness: 0.95 });
   const ceilingY = H;
   // Dachfläche mit Aussparungen für Oberlichter: Streifen
-  const skylightXs = [-15, -5, 5, 15];
-  const skylightW = 3.2;
+  const skylightXs = SKYLIGHTS.xs, skylightW = SKYLIGHTS.w, skyL = SKYLIGHTS.len;
   let prev = -hx;
   const stripes = [];
   for (const sx of skylightXs) { stripes.push([prev, sx - skylightW / 2]); prev = sx + skylightW / 2; }
   stripes.push([prev, hx]);
-  for (const [a, b] of stripes) add(box(b - a, 0.2, W + 0.4), ceilMat, (a + b) / 2, ceilingY + 0.1, 0);
-  // Oberlicht-Glas (leuchtend)
-  const skyMat = new THREE.MeshBasicMaterial({ color: 0xcfe6ff });
+  for (const [a, b] of stripes) add(box(b - a, 0.2, W + 0.4), ceilMat, (a + b) / 2, ceilingY + 0.1, 0, { cast: true });
   for (const sx of skylightXs) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(skylightW, W - 4), skyMat);
-    m.rotation.x = Math.PI / 2; m.position.set(sx, ceilingY + 0.15, 0); hall.add(m);
+    // Decke vor und hinter dem Oberlicht schließen
+    const endL = (W + 0.4 - skyL) / 2;
+    for (const s of [-1, 1]) add(box(skylightW, 0.2, endL), ceilMat, sx, ceilingY + 0.1, s * (skyL / 2 + endL / 2), { cast: true });
+    for (const s of [-1, 1]) add(box(skylightW, 0.25, 0.12), baseMat, sx, ceilingY - 0.02, s * skyL / 2);
     // Rahmen
     for (const dx of [-skylightW / 2, skylightW / 2]) add(box(0.12, 0.25, W - 4), baseMat, sx + dx, ceilingY - 0.02, 0);
   }
-  // Stahlträger quer
+  // Leimholzbinder quer
+  const glulam = M({ map: TX.tiled(TX.woodTexture('#cdab80'), 6, 1), roughness: 0.6 }); glulam.map.rotation = Math.PI / 2;
   const steel = M({ color: 0x59616b, roughness: 0.55, metalness: 0.7 });
   for (let x = -hx + 2; x <= hx - 1; x += 4.4) {
-    add(box(0.35, 0.55, W), steel, x, ceilingY - 0.45, 0, { cast: false });
-    add(box(0.12, 0.7, W), steel, x, ceilingY - 0.4, 0);
+    add(box(0.26, 0.6, W), glulam, x, ceilingY - 0.36, 0, { cast: true }); // Leimholzbinder
+    add(box(0.3, 0.05, W), steel, x, ceilingY - 0.03, 0);
   }
   // Lampenbänder (leuchtend)
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3dd });
+  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff8ea).multiplyScalar(5) }) /* > 1: strahlt in Umgebung und Spiegelung */;
   for (const z of [-7, 0, 7]) for (let x = -18; x <= 18; x += 6) {
     add(box(2.4, 0.08, 0.35), lampMat, x, ceilingY - 0.78, z, { receive: false });
     add(box(2.5, 0.06, 0.45), steel, x, ceilingY - 0.72, z, { receive: false });
@@ -134,10 +137,10 @@ export function buildHall(scene, world) {
 
   // ---------------------------------------------------------------- Geräteräume
   const gD = HALL.garageDepth, gh = HALL.garageH, gw = 7.2;
-  const garageDoors = [], garageLights = [];
+  const garageDoors = [], garageLights = [], garages = [];
   HALL.garageX.forEach((gx, gi) => {
     const zc = wz - 0.2 - gD / 2;
-    const g = new THREE.Group(); g.name = 'garage' + gi; hall.add(g);
+    const g = new THREE.Group(); g.name = 'garage' + gi; hall.add(g); garages.push([]);
     // Rückwand, Seitenwände, Decke
     add(box(gw + 0.4, gh, 0.2), concrete, gx, gh / 2, wz - 0.2 - gD - 0.1, { parent: g });
     add(box(0.2, gh, gD + 0.2), concrete, gx - gw / 2 - 0.1, gh / 2, zc, { parent: g });
@@ -152,6 +155,7 @@ export function buildHall(scene, world) {
     add(box(3.5, 0.06, 0.3), lampMat, gx, gh - 0.05, zc, { receive: false, parent: g });
     for (const dz of [-gD * 0.28, gD * 0.28]) { const pl = new THREE.PointLight(0xfff0d8, 7, 11, 1.6); pl.position.set(gx, gh - 0.3, zc + dz); g.add(pl); garageLights.push(pl); }
     for (const dz of [-gD * 0.28, gD * 0.28]) add(box(3.5, 0.06, 0.3), lampMat, gx, gh - 0.05, zc + dz, { receive: false, parent: g });
+    g.traverse(o => { if (o.isMesh) garages[gi].push(o); }); // Lichter bleiben immer an (sonst müssten Shader neu übersetzt werden)
     // Beschriftung
     const label = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.4), new THREE.MeshBasicMaterial({ map: signTexture(['Mattenwagen', 'Bälle & Bodenläufer', 'Kästen & Tore'][gi]), transparent: true }));
     label.position.set(gx, HALL.doorH + 0.5, wz + 0.005); hall.add(label);
@@ -179,9 +183,9 @@ export function buildHall(scene, world) {
     const group = new THREE.Group(); group.position.set(gx, 0, wallZ - 0.02); // +z = Halle
     const n = 8, ph = HALL.doorH / n, w = HALL.doorW - 0.04;
     const R = 0.35, Lv = HALL.doorH - R, arcLen = Math.PI * R / 2;
-    const panelMat = M({ color: 0xdadde1, roughness: 0.45, metalness: 0.25 });
-    const winMat = M({ color: 0x9fc4de, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.55 });
-    const ribMat = M({ color: 0x9aa1a8, roughness: 0.5, metalness: 0.4 });
+    const panelMat = M({ color: 0x51677d, roughness: 0.42, metalness: 0.3 });
+    const winMat = M({ color: 0xbfd6e4, roughness: 0.25 }); // Milchglas
+    const ribMat = M({ color: 0x33414f, roughness: 0.5, metalness: 0.4 });
     const panels = [];
     for (let i = 0; i < n; i++) {
       const p = new THREE.Group();
@@ -223,15 +227,21 @@ export function buildHall(scene, world) {
   }
 
   // ---------------------------------------------------------------- Beleuchtung
-  const hemi = new THREE.HemisphereLight(0xe8f1ff, 0xb59a74, 0.85); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.1);
-  sun.position.set(6, 22, 5); sun.target.position.set(0, 0, 0);
+  const hemi = new THREE.HemisphereLight(0xe4eeff, 0x9c8f80, 0.42); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff8ee, 1.7); // Deckenlicht: fast senkrecht, folgt dem Spieler
+  sun.position.set(3, 22, 2.4); sun.target.position.set(0, 0, 0);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera; sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16; sc.near = 1; sc.far = 50;
+  const sc = sun.shadow.camera; sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 17.2; sc.far = 26; // ab ca. 5 m Höhe abwärts: Dach und Binder werfen hier keinen Schatten
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
+  // Echte Sonne: fällt nur durch die Oberlichter (das Dach wirft den Schatten)
+  const daylight = new THREE.DirectionalLight(0xffe3b8, 3.4);
+  daylight.position.copy(SUN_DIR).multiplyScalar(40); daylight.castShadow = true;
+  const dc = daylight.shadow.camera; dc.left = -30; dc.right = 30; dc.top = 26; dc.bottom = -26; dc.near = 10; dc.far = 70;
+  daylight.shadow.bias = -0.0006; daylight.shadow.normalBias = 0.04; daylight.shadow.radius = 2;
+  scene.add(daylight, daylight.target);
   // Zusätzliches weiches Fülllicht aus der Mitte der Halle
-  const fill = new THREE.PointLight(0xfff0dd, 70, 40, 1.4); fill.position.set(0, ceilingY - 1.2, 0); scene.add(fill);
+  const fill = new THREE.PointLight(0xf4f6ff, 26, 45, 1.3); fill.position.set(0, 4.6, 0); scene.add(fill);
 
   // ---------------------------------------------------------------- Hallenkollision
   colliders.push(staticBox(world, 0, 0.5 * H, hz + 0.25, hx + 0.5, 0.5 * H, 0.25));
@@ -245,5 +255,5 @@ export function buildHall(scene, world) {
   for (const [a, b] of openings) colliders.push(staticBox(world, (a + b) / 2, HALL.doorH + (H - HALL.doorH) / 2, wz - 0.1, (b - a) / 2, (H - HALL.doorH) / 2, 0.1));
   colliders.push(staticBox(world, 0, H + 0.1, 0, hx + 0.5, 0.1, hz + 0.5)); // Decke
 
-  return { group: hall, doors: garageDoors, garageLights, sun, fill, colliders, update(dt) { for (const d of garageDoors) d.update(dt); } };
+  return { group: hall, floor, doors: garageDoors, garages, garageLights, sun, daylight, fill, colliders, update(dt) { for (const d of garageDoors) d.update(dt); } };
 }

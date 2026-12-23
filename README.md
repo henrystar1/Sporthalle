@@ -30,6 +30,7 @@ js/config.js          Maße (Halle 40x20 m Spielfeld, Decke 8,5 m), Spielerwerte
 js/textures.js        Prozedurale Texturen: Boden mit Linien (Handball, Volleyball, Basketball, Badminton), Wände, Matten, Bälle
 js/phys-defs.js       Physik (cannon-es): Materialien, Körper, Lenkrollen-Modell der Wagen
 js/hall.js            Halle, Oberlichter, Beleuchtung, Geräteräume, Sektionaltore
+js/look.js            Optik: Fenster, Sonne, Bodenspiegelung, LED-Band, Anzeigetafel, Kontaktschatten
 js/equipment.js       Matten, Mattenwagen, Ballwagen, Bälle, Bodenläufer, Sprungkasten, Tore + Bestückung
 js/avatar.js          Sichtbarer Körper mit Zwei-Knochen-IK für Arme und Beine
 js/player.js          Bewegung, federnde Matten, Turnübungen, Kamera-Rig
@@ -137,3 +138,11 @@ Im Startmenü (auch über Esc/☰): **👕 Ankleidezimmer** mit 3D-Vorschau (zie
 - Matten mit Kunstleder-Narbung, Kederrand, Doppelnaht, Ösen, Klettstreifen und Griffen; Turnbank mit Gestell, Haken und Zierleisten.
 - Hose/Bauch: Trikot fällt mit Saum über den Hosenbund, Gummibund mit eigener Farbe.
 - Kastenball: Bots nehmen die Turmbälle nicht mehr weg, solange der Turm steht.
+
+## Grafik-Update Halle
+- **Licht:** Sonne fällt durch die Oberlichter und wirft Lichtstreifen; Umgebungslicht kommt aus der Halle selbst. Hoch: zusätzlich sichtbare Strahlen, Staub und mitlaufende Sonnenschatten.
+- **Boden:** spiegelnder Parkettlack (Mittel/Hoch), farbiger Auslauf, Torräume und Basketball-Zonen.
+- **Halle:** Fensterfront, Leimholzbinder, Banner, anthrazitblaue Tore, LED-Band (leuchtet bei Körben und Punkten auf).
+- **Anzeigetafeln** an beiden Stirnseiten: Uhrzeit, im Spiel Teams, Stand und Restzeit.
+- **Kontaktschatten** unter Geräten, Bällen und Spielern auf allen Stufen.
+- **Tempo:** Geräte hinter geschlossenen Toren werden nicht mehr gezeichnet.

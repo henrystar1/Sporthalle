@@ -156,9 +156,16 @@ export function floorTextures() {
       x += len;
     }
   }
-  // Linien (Meterkoordinaten)
+  // Farbflächen (Lasur, Holz scheint durch), danach Linien – alles in Meterkoordinaten
   ctx.save();
   ctx.translate(W / 2, H / 2); ctx.scale(ppm, ppm);
+  ctx.fillStyle = 'rgba(20,48,84,.86)'; ctx.beginPath(); ctx.rect(-HALL.L / 2, -HALL.W / 2, HALL.L, HALL.W); ctx.rect(-20, -10, 40, 20); ctx.fill('evenodd');   // Auslauf
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = 'rgba(36,104,176,.62)'; ctx.beginPath(); ctx.moveTo(20 * s, -7.5);                                  // Torraum
+    ctx.arc(20 * s, -1.5, 6, -Math.PI / 2, s > 0 ? -Math.PI : 0, s > 0); ctx.arc(20 * s, 1.5, 6, s > 0 ? Math.PI : 0, Math.PI / 2, s > 0); ctx.fill();
+    ctx.fillStyle = 'rgba(176,66,38,.42)'; ctx.fillRect(s > 0 ? 8.2 : -14, -2.45, 5.8, 4.9);                            // Basketball-Zone
+  }
+  ctx.fillStyle = 'rgba(176,66,38,.42)'; ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, 7); ctx.fill();
   ctx.lineCap = 'butt'; ctx.globalAlpha = 0.97;
   drawBasket(ctx); drawVolley(ctx); drawBadminton(ctx); drawHandball(ctx);
   ctx.restore();
@@ -168,6 +175,10 @@ export function floorTextures() {
   g.addColorStop(0, 'rgba(255,255,255,0.05)'); g.addColorStop(1, 'rgba(0,0,0,0.10)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
+  // weiche Abdunklung zu den Wänden hin
+  for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, H, 0, H - 1], [0, 0, 1, 0], [W, 0, W - 1, 0]]) {
+    const d = 0.9 * ppm, q = ctx.createLinearGradient(x0, y0, x0 + (x1 - x0) * d, y0 + (y1 - y0) * d); q.addColorStop(0, 'rgba(0,0,0,.42)'); q.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = q; ctx.fillRect(0, 0, W, H);
+  }
   const map = toTex(c, { aniso: 16 });
   const bump = toTex(b, { srgb: false, aniso: 8 });
   return { map, bump };
