@@ -19,7 +19,7 @@ const HELD = ['actionHeld', 'aimHeld'];
 
 const MAKERS = {
   equip: ['makeBall', 'makeMat', 'makeRoll', 'makeRunner', 'makeGoal', 'makeBallCart', 'makeMatCart'],
-  extras: ['makePost', 'makeBar', 'makeNetRoll', '_finishNet', 'removeNet', 'makeBigBox', '_spawnTrolley', '_spawnPart', 'loosenBigBox', 'tightenBigBox', 'makeSmallBox', 'makeBigMat', 'makeBeam', 'makeParallel', 'makeBench', 'makeCone', 'makeTrampoline'],
+  extras: ['makePost', 'makeBar', 'makeNetRoll', '_finishNet', 'removeNet', 'makeBigBox', '_spawnTrolley', '_spawnPart', 'loosenBigBox', 'tightenBigBox', 'makeSmallBox', 'makeBigMat', 'makeBeam', 'makeParallel', 'makeBench', 'makeCone', 'makeTrampoline', 'makeGear', 'toggleTable'],
 };
 
 export const MAX_PLAYERS = 12;

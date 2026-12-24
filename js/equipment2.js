@@ -531,7 +531,7 @@ export class Extras {
     return this._reg('trampoline', body, shadow(wrap), { name: 'Trampolin', _m0: 45 });
   }
   /** Hütchen (30 cm). cup=1: mit Ring oben, auf dem ein Ball stabil liegen bleibt (Kastenturm-Spiel) */
-  makeCone(pos, cup = 0) {
+  makeCone(pos, cup = 0, color = 0) {
     const body = this._body(cup ? 0.45 : 0.3, this.world.M.wood, pos, { lin: 0.05, ang: 0.3 });
     body.addShape(new CANNON.Box(V(0.11, 0.006, 0.11)), V(0, -0.144, 0));
     body.addShape(new CANNON.Box(V(0.075, 0.04, 0.075)), V(0, -0.10, 0));
@@ -540,7 +540,7 @@ export class Extras {
     body.addShape(new CANNON.Box(V(0.028, 0.03, 0.028)), V(0, 0.12, 0));
     if (cup) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; body.addShape(new CANNON.Box(V(0.02, 0.02, 0.02)), V(Math.cos(a) * 0.062, 0.17, Math.sin(a) * 0.062)); }
     body.userData = { surface: 'hard', kind: 'cone', sfx: 'wood' }; this.world.addBody(body);
-    const g = new THREE.Group(), orange = new THREE.MeshStandardMaterial({ color: 0xff6a13, roughness: 0.55 }), white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.55 });
+    const g = new THREE.Group(), orange = new THREE.MeshStandardMaterial({ color: [0xff6a13, 0xf2c21b, 0x2367d1, 0x22a05a][color] ?? 0xff6a13, roughness: 0.55 }), white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.55 });
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.22), orange); base.position.y = -0.144; g.add(base);
     const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.085, 0.29, 20), orange); cone.position.y = 0; g.add(cone);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0475, 0.0615, 0.05, 20), white); band.position.y = 0.01; g.add(band);
@@ -670,8 +670,8 @@ export class Extras {
   hoopAim(i) { const h = this.hoops[i]; if (h) h.aim = 0.12; }
   hoopHit(i) { const h = this.hoops[i]; if (h) { h.wob = 1; h.green = 1.8; } }
   update(dt) {
-    this.time += dt;
-    for (const it of this.equip.items) { if (it.kind === 'ball' && it.live && !it.held && it.body.type === 1) { const v = it.body.velocity; if (v.x * v.x + v.y * v.y + v.z * v.z > 9) { const n = Math.max(1, Math.min(8, Math.round(dt * 60))); for (let k = 0; k < n; k++) this.assist(it.body.position, v, dt / n); } } }
+    this.time += dt; for (const it of this.equip.items) if (it.clamps) it.clamps.visible = !!it.fixed;
+    for (const it of this.equip.items) { if (it.kind === 'ball' && it.live && !it.big && !it.held && it.body.type === 1) { const v = it.body.velocity; if (v.x * v.x + v.y * v.y + v.z * v.z > 9) { const n = Math.max(1, Math.min(8, Math.round(dt * 60))); for (let k = 0; k < n; k++) this.assist(it.body.position, v, dt / n); } } }
     for (const h of this.hoops) {
       if (h.green > 0) h.green -= dt; if (h.aim > 0) h.aim -= dt;
       const on = h.green > 0 || h.aim > 0;
@@ -702,29 +702,26 @@ export class Extras {
     // Sprossenwand: 4 Elemente an der Westwand
     for (let i = 0; i < 4; i++) this.makeSwing(4.5 + i * 0.9);
     // A: Seitenmattenwagen
-    this.makeSideMatCart({ x: gA, y: P.CART.deckY - 0.1, z: zB + 5.9 }, 0);
+    this.makeSideMatCart({ x: gA - 0.9, y: P.CART.deckY - 0.1, z: zB + 2.3 }, 0);
     // B: Regale links/rechts (feste Bretter): Netzrollen links, Pfosten und Reckstangen rechts – alles längs der Regale, ohne sich zu berühren
-    const sx = 3.37, sz = zB + 3.8, shelfTop = (y) => y + 0.02;
-    for (const s of [-1, 1]) for (const y of [0.9, 1.8, 2.6]) {
-      const sb = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0, material: this.world.M.wood });
-      sb.addShape(new CANNON.Box(V(0.225, 0.02, 3.4))); sb.position.set(gB + s * sx, y, sz); this.world.addBody(sb);
-    }
+    const sx = HALL.garageW / 2 - 0.31, sz = zB + 3.3, shelfTop = (y) => y + 0.02;   // Regalböden: hall.js / gear.js
     for (let i = 0; i < 4; i++) { const p = this.makePost({ x: gB + sx - 0.17 + i * 0.1, y: shelfTop(0.9) + 0.045, z: sz }); p.body.quaternion.setFromEuler(Math.PI / 2, 0, 0); }
-    for (let i = 0; i < 2; i++) this.makeBar({ x: gB + sx - 0.1 + i * 0.2, y: shelfTop(1.8) + 0.04, z: sz }, Math.PI / 2);
-    for (let i = 0; i < 2; i++) { const n = this.makeNetRoll({ x: gB - sx - 0.12 + i * 0.26, y: shelfTop(0.9) + 0.115, z: sz }); n.body.quaternion.setFromEuler(Math.PI / 2, 0, 0); }
-    this.makeTrampoline({ x: 12, y: 0.21, z: 9.5 }, 0); this.makeTrampoline({ x: 14.2, y: 0.21, z: 9.5 }, 0);
+    for (let i = 0; i < 2; i++) this.makeBar({ x: gB + sx - 0.1 + i * 0.2, y: shelfTop(1.6) + 0.04, z: sz }, Math.PI / 2);
+    for (let i = 0; i < 2; i++) { const n = this.makeNetRoll({ x: gB - sx - 0.12 + i * 0.26, y: shelfTop(0.9) + 0.115, z: zB + 2.5 }); n.body.quaternion.setFromEuler(Math.PI / 2, 0, 0); }
+    this.makeTrampoline({ x: gA + 4.7, y: 0.21, z: zB + 5.0 }, 0); this.makeTrampoline({ x: gA + 4.7, y: 0.21, z: zB + 7.0 }, 0);
     // C: Torwagen mit zwei Toren, großer Kasten, kleine Kästen, Balken, Barren
-    const gc = this.makeGoalCart({ x: gC, y: P.CART.deckY - 0.1, z: zB + 2.3 }, 0);
+    const gc = this.makeGoalCart({ x: gC - 3.3, y: P.CART.deckY - 0.1, z: zB + 2.6 }, 0);
     const mk = (slot, yaw) => { const g = this.equip.makeGoal({ x: 0, y: 5, z: 0 }, yaw); this._lock(gc, slot, g); };
     mk(gc.mounts[0], Math.PI / 2); mk(gc.mounts[1], -Math.PI / 2);
-    this.makeBigBox({ x: gC - 2.2, y: 0.17, z: zB + 0.55 }, 0);
-    for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) this.makeSmallBox({ x: gC + 2.1, y: 0.205 + k * 0.405, z: zB + 0.45 + j * 0.62 }, 0);
-    this.makeBeam({ x: gC + 2.5, y: 0.67 + 0.02, z: zB + 5.0 }, 0);
-    this.makeParallel({ x: gC - 2.4, y: 1.452, z: zB + 4.6 }, 0);
+    this.makeBigBox({ x: gC + 4.8, y: 0.17, z: zB + 2.3 }, 0);
+    for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) this.makeSmallBox({ x: gC + 4.9, y: 0.205 + k * 0.405, z: zB + 0.45 + j * 0.62 }, 0);
+    this.makeBeam({ x: gC + 5.1, y: 0.67 + 0.02, z: zB + 9.4 }, 0);
+    this.makeParallel({ x: gC - 5.0, y: 1.452, z: zB + 7.4 }, 0);
     // Mehr große Kästen (A, B, C) und Bänke (A)
-    this.makeBigBox({ x: gC - 2.2, y: 0.17, z: zB + 1.35 }, 0);
-    this.makeBigBox({ x: gA + 1.8, y: 0.17, z: zB + 0.55 }, 0); this.makeBigBox({ x: gA + 1.8, y: 0.17, z: zB + 1.4 }, 0, { segs: 3 });
-    this.makeBigBox({ x: gB + 2.0, y: 0.17, z: zB + 3.4 }, 0); this.makeBigBox({ x: gB + 2.0, y: 0.17, z: zB + 4.3 }, 0, { segs: 3 });
-    for (let i = 0; i < 4; i++) this.makeBench({ x: gA - 1.6, y: 0.215, z: zB + 0.4 + i * 0.4 }, 0);
+    this.makeBigBox({ x: gC + 4.8, y: 0.17, z: zB + 3.2 }, 0);
+    this.makeBigBox({ x: gA - 4.7, y: 0.17, z: zB + 5.4 }, 0); this.makeBigBox({ x: gA - 4.7, y: 0.17, z: zB + 6.6 }, 0, { segs: 3 });
+    this.makeBigBox({ x: gC + 4.8, y: 0.17, z: zB + 4.1 }, 0); this.makeBigBox({ x: gC + 4.8, y: 0.17, z: zB + 5.0 }, 0, { segs: 3 });
+    for (let i = 0; i < 4; i++) this.makeBench({ x: gA + 5.35 - i * 0.5, y: 0.215, z: zB + 1.7 }, Math.PI / 2);
+    this.stockGear?.();   // weitere Geräte: gear.js (hinten angehängt, damit gespeicherte Aufbauten gültig bleiben)
   }
 }

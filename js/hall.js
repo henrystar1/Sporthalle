@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HALL } from './config.js';
 import * as TX from './textures.js';
+import { SHELF, shelfX } from './gear.js';
 import { SKYLIGHTS, SUN_DIR } from './look.js';
 import { staticBox, GROUP, CANNON } from './phys-defs.js';
 
@@ -29,7 +30,7 @@ export function buildHall(scene, world) {
   // Geräteraumboden (Polyurethan, grau)
   const gfMat = M({ map: TX.garageFloorTexture(), roughness: 0.55 });
   for (const gx of HALL.garageX) {
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(7.2, HALL.garageDepth + 0.4), gfMat);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(HALL.garageW, HALL.garageDepth + 0.4), gfMat);
     g.rotation.x = -Math.PI / 2; g.position.set(gx, 0.002, hz * -1 - HALL.garageDepth / 2 - 0.2); g.receiveShadow = true; hall.add(g);
   }
 
@@ -136,7 +137,7 @@ export function buildHall(scene, world) {
   add(box(0.06, 2.2, 6), pad, -hx + 0.12, 1.1, 0);
 
   // ---------------------------------------------------------------- Geräteräume
-  const gD = HALL.garageDepth, gh = HALL.garageH, gw = 7.2;
+  const gD = HALL.garageDepth, gh = HALL.garageH, gw = HALL.garageW;
   const garageDoors = [], garageLights = [], garages = [];
   HALL.garageX.forEach((gx, gi) => {
     const zc = wz - 0.2 - gD / 2;
@@ -148,14 +149,22 @@ export function buildHall(scene, world) {
     add(box(gw + 0.4, 0.2, gD + 0.4), ceilMat, gx, gh + 0.1, zc, { parent: g });
     // Regale an den Seiten (optische Details)
     const shelfMat = M({ color: 0x2c4b7a, roughness: 0.5, metalness: 0.5 });
-    for (const sx of [-1, 1]) for (const y of [0.9, 1.8, 2.6]) {
-      add(box(0.45, 0.04, gD - 1.2), shelfMat, gx + sx * (gw / 2 - 0.23), y, zc - 0.2, { parent: g });
+    if (gi === 1) for (const sx of [-1, 1]) { // Kleingeräteraum: stabile Regale mit Böden, Vorderkante und Stützen
+      const len = SHELF.z1 - SHELF.z0, zs = wz - 0.4 - gD + (SHELF.z0 + SHELF.z1) / 2, x = gx + shelfX(sx), front = x - sx * SHELF.depth / 2;
+      for (const y of [...SHELF.ys, 2.4]) { add(box(SHELF.depth, 0.04, len), shelfMat, x, y, zs, { parent: g, cast: true }); add(box(0.02, 0.07, len), shelfMat, front, y + 0.015, zs, { parent: g }); if (y < 2) colliders.push(staticBox(world, x, y, zs, SHELF.depth / 2, 0.02, len / 2, world.M.wood), staticBox(world, front, y + 0.03, zs, 0.01, 0.02, len / 2, world.M.wood)); }
+      for (let k = 0; k <= 4; k++) for (const e of [front, x + sx * (SHELF.depth / 2 - 0.03)]) add(box(0.04, 2.44, 0.04), steel, e, 1.22, zs - len / 2 + k * len / 4, { parent: g });
     }
     // Beleuchtung im Geräteraum
     add(box(3.5, 0.06, 0.3), lampMat, gx, gh - 0.05, zc, { receive: false, parent: g });
-    for (const dz of [-gD * 0.28, gD * 0.28]) { const pl = new THREE.PointLight(0xfff0d8, 7, 11, 1.6); pl.position.set(gx, gh - 0.3, zc + dz); g.add(pl); garageLights.push(pl); }
+    for (const dz of [-gD * 0.28, gD * 0.28]) { const pl = new THREE.PointLight(0xfff9f0, 15, 11, 1.4); pl.position.set(gx, gh - 0.3, zc + dz); g.add(pl); garageLights.push(pl); }
     for (const dz of [-gD * 0.28, gD * 0.28]) add(box(3.5, 0.06, 0.3), lampMat, gx, gh - 0.05, zc + dz, { receive: false, parent: g });
     g.traverse(o => { if (o.isMesh) garages[gi].push(o); }); // Lichter bleiben immer an (sonst müssten Shader neu übersetzt werden)
+    // Schilder an den Wänden und gelbe Fahrspur in der Mitte
+    const plate = (t, x, z, ry, y = 2.55) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.235), new THREE.MeshBasicMaterial({ map: signTexture(t) })); m.position.set(gx + x, y, wz - 0.4 - gD + z); m.rotation.y = ry; g.add(m); garages[gi].push(m); }, wl = -gw / 2 + 0.02, wr = gw / 2 - 0.02, Q = Math.PI / 2, bk = 0.22;
+    [() => { plate('Matten', -2.6, bk, 0); plate('Bänke', wr, 1.8, -Q); plate('Trampoline', wr, 6, -Q); plate('Sprungbretter', wr, 10.4, -Q); plate('Kästen', wl, 6, Q); plate('Pferd & Böcke', wl, 10.8, Q); },
+      () => { plate('Bälle', -2.1, bk, 0); plate('Gymnastikbälle', 1.4, bk, 0); plate('Bodenläufer', 4.3, bk, 0); plate('Netze · Hütchen · Teller', wl, 6.6, Q, 2.75); plate('Pfosten · Seile · Stäbe', wr, 6.6, -Q, 2.75); plate('Reifen', wr, 12.6, -Q); },
+      () => { plate('Tore', -3.3, bk, 0); plate('Kleintore & Stangen', 0.8, bk, 0); plate('Hürden', 3.0, bk, 0); plate('Kästen', wr, 3, -Q); plate('Schwebebalken', wr, 9.4, -Q); plate('Barren', wl, 7.4, Q); plate('Tischtennis', wl, 11, Q); }][gi]();
+    const laneM = M({ color: 0xe8bd22, roughness: 0.7 }); for (const s of [-1, 1]) { const l = add(box(0.07, 0.004, gD - 4), laneM, gx + s * 2.3, 0.004, wz - 0.2 - (gD - 4) / 2, { parent: g }); garages[gi].push(l); }
     // Beschriftung
     const label = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.4), new THREE.MeshBasicMaterial({ map: signTexture(['Mattenwagen', 'Bälle & Bodenläufer', 'Kästen & Tore'][gi]), transparent: true }));
     label.position.set(gx, HALL.doorH + 0.5, wz + 0.005); hall.add(label);

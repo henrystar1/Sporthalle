@@ -138,7 +138,7 @@ export class Equipment {
     const body = P.ballBody(this.world, type, pos);
     const mat = (this._bm ||= {})[type] ||= std({ map: this._ballTex(type).map, bumpMap: this._ballTex(type).bump, bumpScale: 2.2, roughness: { football: 0.34, volleyball: 0.5, handball: 0.58 }[type] ?? 0.68 });
     const mesh = shadow(new THREE.Mesh(new THREE.SphereGeometry(d.r, 40, 26), mat));
-    return this.register('ball', body, mesh, { name: d.label, ballType: type });
+    return this.register('ball', body, mesh, { name: d.label, ballType: type, big: !!d.big });
   }
   _ballTex(type) { return (this._bt ||= {})[type] ||= TX.ballTexture(type); }
 
@@ -202,6 +202,15 @@ export class Equipment {
   }
 
   // ------------------------------------------------------------------ Handballtor
+  /** Bodenanker: gelbe Klammern an den Holmen, sichtbar solange das Tor fixiert ist */
+  _goalClamps(g, hw, d) {
+    const c = new THREE.Group(), y = std({ color: 0xf2c21b, roughness: 0.45, metalness: 0.3 });
+    for (const s of [-1, 1]) for (const z of [-0.18, -d + 0.12]) { const a = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.09, 0.09, 2, 0.02), y); a.position.set(s * hw, 0.045, z); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6), this.chrome); b.position.set(s * (hw + 0.07), 0.1, z); c.add(a, b); }
+    c.visible = false; g.add(c);
+    const hit = new THREE.MeshBasicMaterial({ visible: false }), z = (w, h, dd, x, yy, zz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), hit); m.position.set(x, yy, zz); g.add(m); };   // Greifzonen um Pfosten, Latte und Holme
+    for (const s of [-1, 1]) { z(0.2, 2.05, 0.2, s * hw, 1.02, 0); z(0.18, 0.2, d, s * hw, 0.1, -d / 2); } z(hw * 2, 0.2, 0.2, 0, 2.0, 0);
+    return c;
+  }
   makeGoal(pos, yaw = 0) {
     const body = P.goalBody(this.world, pos, yaw);
     const g = new THREE.Group();
@@ -232,7 +241,7 @@ export class Equipment {
     // Fuß der Torlinie vorn (Bodenmarke-Rahmen)
     shadow(g);
     g.traverse(o => { if (o.isMesh && o.material.transparent) { o.castShadow = false; o.receiveShadow = false; } });
-    return this.register('goal', body, g, { name: 'Handballtor' });
+    return this.register('goal', body, g, { name: 'Handballtor', fixable: true, floorFix: true, clamps: this._goalClamps(g, hw, d) });
   }
 
   // ------------------------------------------------------------------ Bestückung der Geräteräume
@@ -240,16 +249,16 @@ export class Equipment {
     const zBack = -12.4 - HALL.garageDepth;           // Innenseite Rückwand
     const [gA, gB, gC] = HALL.garageX;
     // --- A: Mattenwagen
-    const cartPositions = [[gA - 1.9, '#2a5db8'], [gA + 1.9, '#b83a2a']];
+    const cartPositions = [[gA - 4.8, '#2a5db8'], [gA - 3.2, '#b83a2a']];
     for (const [cx, color] of cartPositions) {
       const cz = zBack + 1.2 + P.CART.deckHalf.z + 0.1 + 0.2;
       this.makeMatCart({ x: cx, y: P.CART.deckY, z: cz }, 0);
       for (let i = 0; i < 6; i++) this.makeMat({ x: cx, y: P.CART.deckY + P.CART.deckHalf.y + P.MAT.hy + i * (P.MAT.hy * 2 + 0.004) + 0.004, z: cz - 0.05 }, 0, color);
     }
-    for (let i = 0; i < 4; i++) this.makeMat({ x: gA, y: P.MAT.hy + i * (P.MAT.hy * 2 + 0.004) + 0.004, z: zBack + 1.2 }, 0, '#2c8a4a');
+    for (let i = 0; i < 4; i++) this.makeMat({ x: gA + 1.4, y: P.MAT.hy + i * (P.MAT.hy * 2 + 0.004) + 0.004, z: zBack + 1.2 }, 0, '#2c8a4a');
     // --- B: Ballwagen + Bodenläufer
-    const ballCarts = [{ x: gB - 2.55, mix: ['handball', 'handball', 'handball', 'handball', 'handball', 'volleyball', 'volleyball', 'volleyball', 'volleyball'] },
-                       { x: gB - 0.9, mix: ['basketball', 'basketball', 'basketball', 'basketball', 'football', 'football', 'football', 'football', 'football'] }];
+    const ballCarts = [{ x: gB - 3.5, mix: ['handball', 'handball', 'handball', 'handball', 'handball', 'volleyball', 'volleyball', 'volleyball', 'volleyball'] },
+                       { x: gB - 2.1, mix: ['basketball', 'basketball', 'basketball', 'basketball', 'football', 'football', 'football', 'football', 'football'] }];
     for (const bc of ballCarts) {
       const cz = zBack + 1.6;
       this.makeBallCart({ x: bc.x, y: P.CART.deckY - 0.02, z: cz }, 0);
@@ -258,7 +267,7 @@ export class Equipment {
         this.makeBall(t, { x: bc.x - 0.27 + col * 0.27, y: 0.3 + row * 0.27, z: cz - 0.14 + (i % 2) * 0.28 });
       });
     }
-    const rr = P.ROLL.r, rd = rr * 2 + 0.04, rz = zBack + 0.34, rx = gB + 1.5;   // zwei Rollen unten, eine in der Mulde darüber
+    const rr = P.ROLL.r, rd = rr * 2 + 0.04, rz = zBack + 0.46, rx = gB + 4.3;   // zwei Rollen unten, eine in der Mulde darüber
     this.makeRoll({ x: rx, y: rr + 0.002, z: rz }, 0);
     this.makeRoll({ x: rx, y: rr + 0.002, z: rz + rd }, 0);
     this.makeRoll({ x: rx, y: rr + 0.002 + Math.sqrt((rr * 2 + 0.01) ** 2 - (rd / 2) ** 2) + 0.004, z: rz + rd / 2 }, 0);

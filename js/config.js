@@ -5,7 +5,8 @@ export const HALL = {
   H: 8.5,           // Deckenhöhe
   court: { L: 40, W: 20 },   // Handballfeld exakt 40 x 20 m, mittig
   wallZ: -12,       // Nordwand mit den Geräteraum-Toren
-  garageDepth: 8,
+  garageDepth: 14,
+  garageW: 11.4,    // Innenbreite der Geräteräume
   garageH: 3.4,
   doorW: 6,
   doorH: 3.0,
@@ -24,6 +25,8 @@ export const BALLS = {
   volleyball: { r: 0.105, m: 0.270, rest: 0.68, label: 'Volleyball' },
   basketball: { r: 0.120, m: 0.620, rest: 0.82, label: 'Basketball' },
   football:   { r: 0.110, m: 0.430, rest: 0.62, label: 'Fußball' },
+  medizinball:   { r: 0.140, m: 3.0, rest: 0.12, pow: 0.55, big: true, label: 'Medizinball' },
+  gymnastikball: { r: 0.300, m: 1.1, rest: 0.74, pow: 0.6, big: true, label: 'Gymnastikball' },
 };
 
 export const PLAYER = {

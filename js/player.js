@@ -120,6 +120,7 @@ export class Player {
     if (input.jumpPressed || (input.jumpHeld && this.onSoft)) {
       if (this.grounded && !this.gym) {
         if (this.surf?.userData?.kind === 'trampoline') { this.vy = 9.2; this.dipV += 0.9; }
+        else if (this.surf?.userData?.kind === 'springboard' && this.feetY > 0.02) { this.vy = 5.8; this.dipV += 0.8; }
         else if (this.onSoft) { this.bounceBoost = input.jumpHeld ? Math.min(PLAYER.jumpSoftMax - PLAYER.jumpSoft, this.bounceBoost + 0.0) : 0; this.vy = PLAYER.jumpSoft + this.bounceBoost; this.dipV += 0.8; }
         else this.vy = PLAYER.jump;
         this.grounded = false; this.sound.jump(this._feetPos(), this.onSoft);

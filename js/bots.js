@@ -134,7 +134,7 @@ export class Bots {
     const rect = this._rect(b), inR = (x, z) => x >= rect[0] && x <= rect[1] && z >= rect[2] && z <= rect[3];
     let goal = null, speed = 2.3 + 1.9 * skill, look = null, aim = false, tap = false, catchNow = false;
     b.cd -= dt; b.lockT = (b.lockT || 0) - dt; if (b.lockT <= 0 && b.aimErr !== undefined && b.charge <= 0 && !aimingNow(b)) b.aimErr = undefined; b.react -= dt; b.dodge -= dt;
-    const balls = this.equip.items.filter(i => i.kind === 'ball' && !i.held && !i.noPick);
+    const balls = this.equip.items.filter(i => i.kind === 'ball' && !i.big && !i.held && !i.noPick);
     let bumpBall = null;
     if (play && this.game.state.sport) {
       const o = this._sportAI(b, { rec, r, inter, held, rect, balls, L, skill, dt });
@@ -231,7 +231,7 @@ export class Bots {
       r.input.tapO = [0, 0];
       if (!inter.held && b.cd <= 0.5) {   // Ball in Reichweite direkt aufheben (zuverlässiger als Zielen auf den Boden)
         let nb = null, nd = 1.7;
-        for (const it of this.equip.items) { if (it.kind !== 'ball' || it.held || it.noPick) continue; const p = it.body.position, d = Math.hypot(p.x - b.x, p.z - b.z); if (p.y < 1.2 && d < nd) { nd = d; nb = it; } }
+        for (const it of this.equip.items) { if (it.kind !== 'ball' || it.big || it.held || it.noPick) continue; const p = it.body.position, d = Math.hypot(p.x - b.x, p.z - b.z); if (p.y < 1.2 && d < nd) { nd = d; nb = it; } }
         if (nb) { inter._takeBall(nb); b.cd = 0.4 + Math.random() * 0.5; b.t = 0; }
       }
     }

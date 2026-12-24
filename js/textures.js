@@ -301,7 +301,7 @@ export function ballTexture(type) {
   const P6 = []; for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) if (dot(P5[i], P5[j]) > 0.4 && dot(P5[j], P5[k]) > 0.4 && dot(P5[i], P5[k]) > 0.4) P6.push(n3([0, 1, 2].map(q => P5[i][q] + P5[j][q] + P5[k][q])));
   const soccer = (d) => { // [Fünfeck?, Abstand zur Naht]
     let m1 = -9, m2 = -9, pent = false; for (const q of P5) { const v = dot(d, q) + 0.0215; if (v > m1) { m2 = m1; m1 = v; pent = true; } else if (v > m2) m2 = v; } for (const q of P6) { const v = dot(d, q); if (v > m1) { m2 = m1; m1 = v; pent = false; } else if (v > m2) m2 = v; } return [pent, (m1 - m2) * 1.3]; };
-  const col = { basketball: ['#c8591f', '#17100b'], football: ['#f4f4f2', '#17181c'], handball: ['#e8e3d6', '#1f56b5', '#d8352b'], volleyball: ['#f6cf3a', '#2458bd', '#f3f3ef'] }[type].map(hex);
+  const col = { basketball: ['#c8591f', '#17100b'], football: ['#f4f4f2', '#17181c'], handball: ['#e8e3d6', '#1f56b5', '#d8352b'], volleyball: ['#f6cf3a', '#2458bd', '#f3f3ef'], medizinball: ['#7a4526', '#e8dcc2'], gymnastikball: ['#2f7fd0'] }[type].map(hex);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const th = (j + 0.5) / H * Math.PI, ph = (i + 0.5) / W * Math.PI * 2, d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)], k = (j * W + i) * 4;
     let C, seam = 1, grain = rnd(), hgt = 0;
@@ -309,6 +309,8 @@ export function ballTexture(type) {
       const e = Math.min(Math.abs(d[1]), Math.abs(d[0]), Math.abs(Math.abs(d[2]) - (0.60 + 0.42 * d[0] * d[0]) * 1.0)); seam = sm(e, 0.012, 0.024); C = col[0].map((v, q) => v + (col[1][q] - v) * (1 - seam)); hgt = (grain > 0.55 ? 0.35 : 0) * seam; C = C.map(v => v * (0.93 + grain * 0.1));
     } else if (type === 'football') { const [p, e] = soccer(d); seam = sm(e, 0.0, 0.022); C = (p ? col[1] : col[0]).map(v => v * (0.72 + 0.28 * seam)); hgt = grain * 0.05; }
     else if (type === 'handball') { const [p, e] = soccer(d); seam = sm(e, 0.0, 0.026); C = (p ? col[2] : Math.abs(d[1]) < 0.45 ? col[1] : col[0]).map(v => v * (0.7 + 0.3 * seam) * (0.95 + grain * 0.07)); hgt = grain * 0.25; }
+    else if (type === 'medizinball') { const s = Math.abs(Math.sin(ph * 4)) * Math.sin(th), e = Math.min(s, Math.max(0, Math.abs(d[1]) < 0.94 ? 1 : (Math.abs(d[1]) - 0.94) * 14)); seam = sm(e, 0.0, 0.06); C = (Math.abs(d[1]) > 0.94 ? col[1] : col[0]).map(v => v * (0.6 + 0.4 * seam) * (0.88 + grain * 0.16)); hgt = grain * 0.35; }
+    else if (type === 'gymnastikball') { const r = Math.abs(((Math.acos(d[1]) / Math.PI * 22) % 1) - 0.5); seam = Math.abs(d[1]) < 0.86 ? sm(r, 0.05, 0.16) : 1; C = col[0].map(v => v * (0.9 + 0.1 * seam)); }
     else { // Volleyball: sechs Seiten mit je drei Bahnen, abwechselnd gedreht
       const a = d.map(Math.abs), f = a[0] > a[1] && a[0] > a[2] ? 0 : a[1] > a[2] ? 1 : 2, u = Math.atan(d[(f + 1) % 3] / a[f]) / (Math.PI / 4), v = Math.atan(d[(f + 2) % 3] / a[f]) / (Math.PI / 4), q = u * 1.5 + 1.5, band = Math.min(2, Math.floor(q)); 
       const e = Math.min(Math.abs(q - 1), Math.abs(q - 2), (1 - Math.abs(u)) * 1.5, (1 - Math.abs(v)) * 1.5); seam = sm(e, 0.0, 0.06); C = (band === 1 ? col[2] : (band === 0) === (d[f] > 0) ? col[0] : col[1]).map(k2 => k2 * (0.74 + 0.26 * seam)); hgt = ((i + j) % 6 < 1 ? 0 : 0.08) + grain * 0.05;

@@ -290,10 +290,10 @@ export class Interaction {
     };
     if (it.carry) { this.held.anchor.set(0, 0, 0); this.held.anchor2.set(0, 0, 0); this.held.dist = 0.8; }
     if (it.kind === 'post') { this.held.anchor.set(0, 0, 0); this.held.anchor2.set(0, 0, 0); this.held.dist = clamp(this.held.dist, 0.8, 1.1); }
-    if (this.build && BUILD_KINDS.has(it.kind) && !it.casters) this.held.qt = snapQuat(b.quaternion);
+    if (this.build && (it.gear || BUILD_KINDS.has(it.kind)) && !it.casters) this.held.qt = snapQuat(b.quaternion);
     else if (it.kind === 'post') this.held.qt = new CANNON.Quaternion(0, 0, 0, 1);
     else if (it.carry) this.held.qt = qAxis(Y3, this.player.yaw);
-    else if (UPRIGHT.has(it.kind)) this.held.qt = qAxis(Y3, this.held.yaw);
+    else if (it.upright || UPRIGHT.has(it.kind)) this.held.qt = qAxis(Y3, this.held.yaw);
     else if (it.kind === 'bar' || it.kind === 'netroll') { const ax = b.quaternion.vmult(new CANNON.Vec3(it.kind === 'bar' ? 1 : 0, 0, it.kind === 'bar' ? 0 : 0)); this.held.qt = it.kind === 'bar' ? qAxis(Y3, Math.atan2(-ax.z, ax.x)) : null; }
     // zweite Hand: zur Objektmitte hin versetzt
     const side = anchor.x > 0 ? -1 : 1; this.held.anchor2.x += side * (it.kind === 'cart' ? 0.32 : 0.35);
@@ -358,7 +358,8 @@ export class Interaction {
     h.moved = Math.max(h.moved, this.camPos.distanceTo(h.startCam));
     // Hände: nebeneinander am Griffpunkt (rechte Hand rechts, linke links – keine gekreuzten Arme)
     const rightV = this.camRight.clone().setY(0).normalize();
-    const hr = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, h.carry ? 0.3 : 0.17), hl = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, h.carry ? -0.3 : -0.17);
+    const hr = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, it.hold ?? (h.carry ? 0.3 : 0.17)), hl = new V3(anchorW.x, anchorW.y, anchorW.z).addScaledVector(rightV, -(it.hold ?? (h.carry ? 0.3 : 0.17)));
+    if (it.hold === 0) { hr.y += 0.1; hl.y -= 0.12; }   // Stange: Hände übereinander
     this.hands = { right: { pos: hr, weight: 1, grip: 0 }, left: { pos: hl, weight: 1, grip: 0 } };
     // Gewicht bremst den Spieler
     this.player.speedScale = clamp(1 - (b.mass + this._stackMass(it)) / (360 * Math.max(1, it.holders?.size || 1)), 0.5, 1);
@@ -437,6 +438,12 @@ export class Interaction {
   _toggleFix(it) {
     const ex = this.extras;
     if (!it.fixable) return;
+    if (!it.fixed && it.floorFix) { // Tore: nur am Boden stehend, werden genau aufgerichtet
+      if (it.mount) { this.toast('Erst das Tor vom Wagen nehmen'); return; }
+      const b = it.body, up = b.quaternion.vmult(new CANNON.Vec3(0, 1, 0)), f = b.quaternion.vmult(new CANNON.Vec3(0, 0, 1)), y0 = it.kind === 'goal' ? 0 : 0.4;
+      if (up.y < 0.9 || b.position.y > y0 + 0.25) { this.toast('Das Tor muss auf dem Boden stehen'); return; }
+      b.quaternion.setFromEuler(0, Math.atan2(f.x, f.z), 0); b.position.y = y0 + 0.002;
+    }
     if (it.fixed) { it.fixed = false; setStatic(it.body, false); this.toast('Gelöst'); this.sound.grab(it.body.position); }
     else {
       if (it.mount) ex.unmount(it);
@@ -445,13 +452,14 @@ export class Interaction {
   }
   _loosen(it) {
     const ex = this.extras;
+    if (it.kind === 'ttable') { if (!it.open && it.body.position.z < -11) { this.toast('Erst in die Halle ziehen, dann aufklappen'); return; } ex.toggleTable(it); return; }
     if (it.kind === 'bigbox') { if (it.fixed) { this.toast('Erst mit Q lösen'); return; } ex.loosenBigBox(it); }
     else ex.tightenBigBox(it);
   }
   /** Nach dem Loslassen: einrasten (Baumodus-Raster, Bodenhülse, Reck, Netz, Wagen-Halterung) */
   _afterRelease(it, h) {
     const ex = this.extras, b = it.body;
-    if (this.build && BUILD_KINDS.has(it.kind) && !it.casters && h.qt) {
+    if (this.build && (it.gear || BUILD_KINDS.has(it.kind)) && !it.casters && h.qt) {
       b.quaternion.copy(snapQuat(b.quaternion)); b.position.x = Math.round(b.position.x * 20) / 20; b.position.z = Math.round(b.position.z * 20) / 20;
       b.angularVelocity.set(0, 0, 0); b.velocity.set(0, 0, 0);
     }
@@ -526,7 +534,7 @@ export class Interaction {
     if (aimInput) h.charge = Math.min(1, h.charge + dt / 1.05); else if (h.charge > 0 && !aimInput) { this._throw(); return; }
     const k = clamp(h.charge * 3, 0, 1);
     const pos = this._handPos(k);
-    const rr = BALLS[it.ballType].r;
+    const rr = BALLS[it.ballType].r; if (rr > 0.2) pos.addScaledVector(this.camDir, rr).addScaledVector(this.camUp, -rr * 0.9).addScaledVector(this.camRight, -0.24);
     if (h.dribble) {
       // Prellen: Ball pendelt zwischen Hand und Boden (Periode ~0.55 s), leicht vor dem Körper
       const sp = Math.hypot(this.player.body.velocity.x, this.player.body.velocity.z);
@@ -577,7 +585,7 @@ export class Interaction {
   }
   _launch(it, charge) {
     const r = BALLS[it.ballType].r;
-    const scale = { handball: 1, volleyball: 1.02, basketball: 0.94, football: 1.06 }[it.ballType];
+    const scale = { handball: 1, volleyball: 1.02, basketball: 0.94, football: 1.06 }[it.ballType] ?? BALLS[it.ballType].pow ?? 1;
     const speed = (4.5 + 15 * Math.max(charge, 0.12)) * scale;
     const origin = new V3().copy(this.camPos).addScaledVector(this.camDir, 0.34).addScaledVector(this.camRight, 0.17).addScaledVector(this.camUp, -0.1);
     const dir = new V3().copy(this.camDir).addScaledVector(this.camUp, 0.09).normalize();
@@ -611,7 +619,7 @@ export class Interaction {
       let near = false; for (const hp of hoops) if (Math.hypot(pos.x - hp.x, pos.z - hp.z) < 1.6 && Math.abs(pos.y - hp.y) < 1.2) near = true;
       const ns = near ? 4 : 1, hs = h / ns;
       for (let sub = 0; sub < ns && !done; sub++) {
-        prev.copy(pos); if (this.extras?.assist?.(pos, v, hs)) assisted = true; v.y -= 9.82 * hs; v.multiplyScalar(Math.pow(0.98, hs)); pos.addScaledVector(v, hs); t += hs;
+        prev.copy(pos); if (!it?.big && this.extras?.assist?.(pos, v, hs)) assisted = true; v.y -= 9.82 * hs; v.multiplyScalar(Math.pow(0.98, hs)); pos.addScaledVector(v, hs); t += hs;
         if (score < 0) for (let k = 0; k < hoops.length; k++) { const q = hoops[k]; if (prev.y > q.y && pos.y <= q.y && Math.hypot(pos.x - q.x, pos.z - q.z) < q.r - r * 0.5) score = k; }
         rimHit();
         // Kollision mit Brett, Wänden, Matten, Kästen … (Strahl über den Schritt)
@@ -670,7 +678,7 @@ export class Interaction {
   // ------------------------------------------------------------------ Bodenläufer
   _freeDistance(start, dir, max = 6) {
     const inside = (x, z) => (Math.abs(x) < HALL.L / 2 - 0.5 && z > -11.7 && z < HALL.W / 2 - 0.5) ||
-      HALL.garageX.some(gx => Math.abs(x - gx) < 3.2 && z < -11.6 && z > -(12.4 + HALL.garageDepth) + 0.3);
+      HALL.garageX.some(gx => Math.abs(x - gx) < HALL.garageW / 2 - 0.4 && z < -11.6 && z > -(12.4 + HALL.garageDepth) + 0.3);
     let d = 0; while (d < max && inside(start.x + dir.x * (d + 0.25), start.z + dir.z * (d + 0.25))) d += 0.25; return d;
   }
   unroll(roll) {

@@ -104,7 +104,7 @@ export class Sound {
   jump(pos, soft = false) { if (!this.ctx) return; this._burst({ pos, dur: 0.07, type: 'bandpass', f: soft ? 500 : 1300, gain: 0.2 }); this._tone2(pos, 150, 90, 0.07, 0.14); }
   bounce(pos, type, v = 4) { // Prellen je nach Ball
     if (!this.ctx) return; const g = Math.min(1, v / 7);
-    const base = { handball: 165, volleyball: 135, basketball: 120, football: 150 }[type] || 150;
+    const base = { handball: 165, volleyball: 135, basketball: 120, football: 150, medizinball: 70, gymnastikball: 85 }[type] || 150;
     this._tone2(pos, base * 1.5, base * 0.9, 0.16, 0.7 * g, 'sine');
     this._burst({ pos, dur: type === 'basketball' ? 0.05 : 0.04, type: 'highpass', f: 1800, gain: (type === 'volleyball' ? 0.1 : 0.22) * g });
     if (type !== 'volleyball') this._burst({ pos, dur: 0.1, type: 'lowpass', f: 600, gain: 0.3 * g });
@@ -129,6 +129,8 @@ export class Sound {
       case 'bigmat': case 'netroll': this.matThud(pos, v); break;
       case 'goal': this.metal(pos, v); break;
       case 'cart': this.metal(pos, v * 0.8); break;
+      case 'cone': this.wood(pos, v * 0.5); break;
+      default: if (item.gear) (item.snd === 'metal' ? this.metal(pos, v * 0.6) : item.snd === 'mat' ? this.matThud(pos, v * 0.3) : this.wood(pos, v * 0.7));
     }
   }
 

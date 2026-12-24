@@ -32,6 +32,7 @@ js/phys-defs.js       Physik (cannon-es): Materialien, Körper, Lenkrollen-Model
 js/hall.js            Halle, Oberlichter, Beleuchtung, Geräteräume, Sektionaltore
 js/look.js            Optik: Fenster, Sonne, Bodenspiegelung, LED-Band, Anzeigetafel, Kontaktschatten
 js/equipment.js       Matten, Mattenwagen, Ballwagen, Bälle, Bodenläufer, Sprungkasten, Tore + Bestückung
+js/gear.js            Weitere Sportgeräte, Einlagerung in den Geräteräumen, Ruhezustand
 js/avatar.js          Sichtbarer Körper mit Zwei-Knochen-IK für Arme und Beine
 js/human.js           Lädt die Figuren (assets/human.bin) – Körper, Kleidung, Haare, Skelett
 js/motion.js          Turnbewegungen als Schlüsselbilder mit festen Bodenkontakten
@@ -155,3 +156,10 @@ Im Startmenü (auch über Esc/☰): **👕 Ankleidezimmer** mit 3D-Vorschau (zie
 - **Turnen:** Rolle, Rad, Handstand und Salto komplett neu – Hände und Füße bleiben am Boden stehen, auch bei Mitspielern sichtbar.
 - **Ankleidezimmer → Figur:** Körper, Frisur, Haarfarbe und Hautton wählbar.
 - **Geräte:** Bälle mit richtigen Feldern und Nähten, Tor- und Korbnetz, Glasbrett am Korb, Trampolin mit Federn.
+
+## Mehr Geräte, größere Geräteräume
+- **Tor fixieren:** Tor anschauen und **Q** (iPad: Fixieren-Knopf). Gelbe Bodenanker zeigen, dass es fest steht; nochmal Q löst es. Gilt auch für Kleintore, Bock und Pferd.
+- **Neue Geräte:** Hütchen, Markierungsteller, Slalomstangen, Hürden, Gymnastikreifen, Springseile, Staffelstäbe, Sprungbretter (höher springen), Böcke, Pferd, Kleintore, Medizin- und Gymnastikbälle, Tischtennisplatten (**X** klappt sie in der Halle auf und zu). Viele davon gibt es auch im Bau-Editor.
+- **Geräteräume** jetzt 11,4 × 14 m mit Regalen, Schildern und festen Plätzen: A Turnen/Matten, B Bälle/Kleingeräte, C Tore/Kästen.
+- **Spiegelung** des Bodens im Menü (Esc/☰) unter „Grafik“ von 0 bis 100 % einstellbar.
+- Eingelagerte Gegenstände ruhen, solange niemand in der Nähe ist (weniger Rechenzeit).

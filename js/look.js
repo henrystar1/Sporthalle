@@ -58,14 +58,15 @@ class FloorReflection {
   constructor(floor, scale) {
     this.floor = floor; this.scale = scale; this.cam = new THREE.PerspectiveCamera(); this.size = new THREE.Vector2();
     this.rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    this.u = { tRefl: { value: this.rt.texture }, uReflM: { value: new THREE.Matrix4() }, uReflPx: { value: new THREE.Vector2() } };
+    this.u = { tRefl: { value: this.rt.texture }, uReflM: { value: new THREE.Matrix4() }, uReflPx: { value: new THREE.Vector2() }, uReflK: { value: 0.5 } };
     floor.material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uReflM; varying vec4 vRefl;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvRefl = uReflM * modelMatrix * vec4(transformed, 1.0);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tRefl; uniform vec2 uReflPx; varying vec4 vRefl;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tRefl; uniform float uReflK; uniform vec2 uReflPx; varying vec4 vRefl;')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= uReflK * 0.7; reflectedLight.indirectSpecular *= uReflK;')   // Glanzflecken der Lampen folgen dem Regler
         .replace('#include <opaque_fragment>', `
-          float reflF = 0.05 + 0.5 * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+          float reflF = uReflK * (0.05 + 0.5 * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 3.0));
           vec2 ruv = vRefl.xy / vRefl.w + (diffuseColor.g - 0.35) * 0.006;   // jede Diele spiegelt minimal anders
           vec3 refl = vec3(0.0);                                            // weicher Lackglanz, senkrecht stärker verwischt
           for (int i = -3; i <= 3; i++) refl += textureLod(tRefl, ruv + vec2(float(i & 1) * 1.6, float(i) * 3.0) * uReflPx, 1.7).rgb;
@@ -90,7 +91,7 @@ class FloorReflection {
 }
 
 // ---------------------------------------------------------------- Kontaktschatten (weiche Flecken am Boden, auf jeder Grafikstufe)
-const NO_CONTACT = new Set(['goal', 'net', 'swing', 'bar', 'post']);
+const NO_CONTACT = new Set(['goal', 'net', 'swing', 'bar', 'post', 'ring', 'minigoal']);
 class ContactShadows {
   constructor(parent, max = 320) {
     const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); this.max = max;
@@ -121,7 +122,7 @@ class ContactShadows {
       // Ausrichtung am Boden: die waagerechteste Achse von x/z gibt die Richtung vor
       let ux = R[0], uz = R[2]; if (Math.hypot(ux, uz) < 0.5) { ux = R[10]; uz = -R[8]; } const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
       const ext = (ax, az) => Math.abs(R[0] * ax + R[2] * az) * h.x + Math.abs(R[4] * ax + R[6] * az) * h.y + Math.abs(R[8] * ax + R[10] * az) * h.z;
-      this._put(p.x + c.x, p.z + c.z, ux, uz, ext(ux, uz), ext(-uz, ux), 0.24 + (1 - k) * 0.4, 0.72 * k * k);
+      this._put(p.x + c.x, p.z + c.z, ux, uz, ext(ux, uz), ext(-uz, ux), 0.24 + (1 - k) * 0.4, (it.kind === 'ttable' || it.kind === 'hurdle' ? 0.35 : 0.72) * k * k);
     }
     const person = (x, y, z) => { const k = 1 - Math.max(0, y) / 1.8; if (k > 0 && z > minZ) this._put(x, z, 1, 0, 0.13, 0.13, 0.26 + (1 - k) * 0.3, 0.7 * k); };
     if (player.rig.visible) person(player.body.position.x, player.feetY, player.body.position.z);
@@ -201,11 +202,13 @@ export function buildLook(scene, hall, Q) {
   }
 
   const contacts = new ContactShadows(deco);
-  const refl = Q.refl ? new FloorReflection(hall.floor, Q.refl) : null;
+  const refl = Q.refl ? new FloorReflection(hall.floor, Q.refl) : null; if (!refl) hall.floor.material.roughness = 0.75;
   const hidden = []; let time = 0, tick = 0; const camP = new THREE.Vector3();
 
   return {
     deco,
+    /** Stärke der Bodenspiegelung, 0 … 1 (0 = aus) */
+    setReflection(k) { if (refl) refl.u.uReflK.value = k; }, hasReflection: !!refl,
     contact(items, player, players) { contacts.update(items, player, players); },
     flash(col) { flashCol.set(col); flash = 1; },
     update(dt, game) {
@@ -225,11 +228,11 @@ export function buildLook(scene, hall, Q) {
     render(renderer, camera, items) {
       if (Q.dayLive) hall.daylight.shadow.needsUpdate = (tick++ & 1) === 0;   // Sonnenschatten jedes zweite Bild
       camera.getWorldPosition(camP); const inside = camP.z < -hz + 0.3;
-      const open = hall.doors.map((d, i) => d.t > 0.002 || (inside && Math.abs(camP.x - HALL.garageX[i]) < 4.5));
+      const open = hall.doors.map((d, i) => d.t > 0.002 || (inside && Math.abs(camP.x - HALL.garageX[i]) < HALL.garageW / 2 + 0.6));
       const hide = (o) => { if (o.visible) { o.visible = false; hidden.push(o); } };
       hall.garages.forEach((g, i) => { if (!open[i]) g.forEach(hide); });
-      for (const it of items) { const p = it.body.position; if (p.z < -hz - 0.9) { const i = HALL.garageX.findIndex(x => Math.abs(p.x - x) < 4); if (i >= 0 && !open[i]) hide(it.mesh); } }
-      if (refl && !inside) {
+      for (const it of items) { const p = it.body.position; if (p.z < -hz - 0.9) { const i = HALL.garageX.findIndex(x => Math.abs(p.x - x) < HALL.garageW / 2 + 0.3); if (i >= 0 && !open[i]) hide(it.mesh); } }
+      if (refl && !inside && refl.u.uReflK.value > 0.01) {
         const n = hidden.length;   // in der Spiegelung reichen Halle und Geräte im Feld
         for (const it of items) if (it.body.position.z < -hz - 0.9) hide(it.mesh);
         refl.render(renderer, scene, camera);

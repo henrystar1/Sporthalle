@@ -23,6 +23,12 @@ export class Editor {
       { id: 'beam', label: 'Schwebebalken', make: (p, y) => X().makeBeam(p, y) },
       { id: 'parallel', label: 'Barren', make: (p, y) => X().makeParallel(p, y) },
       { id: 'goal', label: 'Tor', make: (p, y) => E().makeGoal(p, y) },
+      { id: 'cone', label: 'Hütchen', make: (p, y) => X().makeCone(p, 0, 0) },
+      { id: 'trampoline', label: 'Trampolin', make: (p, y) => X().makeTrampoline(p, y) },
+      ...[['springboard', 'Sprungbrett'], ['buck', 'Bock'], ['horse', 'Pferd'], ['hurdle', 'Hürde'], ['pole', 'Slalomstange'], ['ring', 'Reifen'], ['disc', 'Markierungsteller'], ['minigoal', 'Kleintor']].map(([id, label]) => ({ id, label, make: (p, y) => X().makeGear(id, p, y, {}) })),
+      { id: 'ttable', label: 'Tischtennisplatte', make: (p, y) => X().makeGear('ttable', p, y, { open: true }) },
+      { id: 'medizinball', label: 'Medizinball', make: (p) => E().makeBall('medizinball', p) },
+      { id: 'gymnastikball', label: 'Gymnastikball', make: (p) => E().makeBall('gymnastikball', p) },
       { id: 'volleyball', label: 'Volleyball', make: (p) => E().makeBall('volleyball', p) },
       { id: 'handball', label: 'Handball', make: (p) => E().makeBall('handball', p) },
       { id: 'basketball', label: 'Basketball', make: (p) => E().makeBall('basketball', p) },
@@ -148,10 +154,10 @@ export class Editor {
     name = (name || '').trim().slice(0, 30); if (!name) { this.toast('Bitte einen Namen eingeben'); return false; }
     const r4 = (v) => Math.round(v * 10000) / 10000, pose = (b) => [r4(b.position.x), r4(b.position.y), r4(b.position.z), r4(b.quaternion.x), r4(b.quaternion.y), r4(b.quaternion.z), r4(b.quaternion.w)];
     const MOVE = new Set(['cart', 'mat', 'ball', 'bigmat', 'bigbox', 'smallbox', 'beam', 'parallel', 'bench', 'goal', 'bbtrolley', 'boxpart']);
-    const data = { v: 1, t: Date.now(), stock: [], ed: [] };
+    const data = { v: 2, t: Date.now(), stock: [], ed: [] };
     for (const it of this.equip.items) {
       if (it.ed && it.edId) data.ed.push([it.edId, ...pose(it.body)]);
-      else if (it.nid !== undefined && it.nid <= this.stockMax && MOVE.has(it.kind)) data.stock.push([it.nid, it.kind, ...pose(it.body)]);
+      else if (it.nid !== undefined && it.nid <= this.stockMax && (MOVE.has(it.kind) || it.gear || it.kind === 'cone' || it.kind === 'trampoline')) data.stock.push([it.nid, it.kind, ...pose(it.body)]);
     }
     const all = this.layouts(); all[name] = data; if (!this._store(all)) return false;
     this.toast(`Aufbau „${name}“ gespeichert (${data.ed.length} gebaute Teile)`); return true;
@@ -160,7 +166,8 @@ export class Editor {
     const d = this.layouts()[name]; if (!d || this.net.isClient) return false;
     for (const it of [...this.equip.items]) if (it.ed) this.equip.remove(it);
     const set = (b, a) => { b.position.set(a[0], a[1], a[2]); b.quaternion.set(a[3], a[4], a[5], a[6]); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.wakeUp?.(); };
-    for (const a of d.stock) { const it = this.net.byNid.get(a[0]); if (it && it.kind === a[1]) { this.inter.release?.(); set(it.body, a.slice(2)); } }
+    // Aufbauten aus der Zeit vor den größeren Geräteräumen: was damals im Raum stand, bleibt am neuen Platz
+    for (const a of d.stock) { if ((d.v || 1) < 2 && a[4] < -12.4) continue; const it = this.net.byNid.get(a[0]); if (it && it.kind === a[1]) { this.inter.release?.(); set(it.body, a.slice(2)); } }
     for (const a of d.ed) { const c = this.catalog.find(x => x.id === a[0]); if (!c) continue; const it = c.make({ x: a[1], y: a[2], z: a[3] }, 0); if (it) { it.ed = true; it.edId = c.id; set(it.body, a.slice(1)); } }
     this.toast(`Aufbau „${name}“ geladen`); return true;
   }

@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { HALL, QUALITY } from './config.js';
 import { Extras } from './equipment2.js';
+import './gear.js';
 import * as P from './phys-defs.js';
 import { buildHall } from './hall.js';
 import { buildLook } from './look.js';
@@ -102,6 +103,12 @@ for (const el of document.querySelectorAll('#settings input[data-sens]')) {
   const k = el.dataset.sens, out = el.nextElementSibling; el.value = input.mul[k]; out.textContent = '×' + (+el.value).toFixed(1);
   el.addEventListener('input', () => { input.mul[k] = +el.value; out.textContent = '×' + (+el.value).toFixed(1); input.saveSens(); });
 }
+{ // Stärke der Bodenspiegelung (wirkt sofort, wird gespeichert)
+  const el = $('refl'), out = el.nextElementSibling; let v = 40; try { const s = localStorage.getItem('sh_refl'); if (s !== null && s !== '') v = +s; } catch (_) {}
+  const set = () => { out.textContent = !look.hasReflection ? 'aus' : el.value > 0 ? el.value + '%' : 'aus'; look.setReflection(el.value / 100); };
+  el.value = v; if (!look.hasReflection) { el.disabled = true; el.title = 'Bei Grafik „Niedrig“ gibt es keine Spiegelung'; }
+  set(); el.addEventListener('input', () => { set(); try { localStorage.setItem('sh_refl', el.value); } catch (_) {} });
+}
 function start() {
   menuOpen = false; sound.init(); input.started = true; document.body.classList.add('started'); startOverlay.style.display = 'none';
   if (!input.isTouch) canvas.requestPointerLock?.();
@@ -139,7 +146,7 @@ function ballReturn(dt) {
   // Sicherheitsnetz: Bälle, die aus der Welt fliegen, kommen in die Hallenmitte zurück
   for (const it of equip.items) {
     if (it.kind !== 'ball' || it.held) continue; const b = it.body, p = b.position, v = b.velocity;
-    if (Math.abs(p.x) > HALL.L / 2 + 1 || p.z > HALL.W / 2 + 1 || p.z < -(12.4 + 9) || p.y > HALL.H + 1 || p.y < -2 || Math.hypot(v.x, v.y, v.z) > 45) { b.position.set((Math.random() - 0.5) * 2, 1.2, (Math.random() - 0.5) * 2); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; }
+    if (Math.abs(p.x) > HALL.L / 2 + 1 || p.z > HALL.W / 2 + 1 || p.z < -(12.4 + HALL.garageDepth + 1) || p.y > HALL.H + 1 || p.y < -2 || Math.hypot(v.x, v.y, v.z) > 45) { b.position.set((Math.random() - 0.5) * 2, 1.2, (Math.random() - 0.5) * 2); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); it.live = false; }
   }
   const s = game.state; if (s.phase !== 'play' || s.sport?.kind === 'volley') return;
   const fz = s.zones.filter(z => z.type === 'team' || z.type === 'pen' || z.type === 'jail' || z.type === 'free');
@@ -188,6 +195,8 @@ function frame() {
   if (!net.isClient) ballReturn(dt);
   bots.update(dt); net.update(dt); if (!net.online && !net.hasBots) game.update(dt); ui?.tick(dt);
   extras.update(dt); equip.update(); hall.update(dt);
+
+  if (!net.isClient) { const ppl = [player.body.position]; for (const p of net.players.values()) if (p.remote?.proxy) ppl.push(p.remote.proxy.position); if (editor.active) ppl.push(camera.position); extras.restGarages(hall.doors, ppl); }
 
   // Sonne/Schatten folgt dem Spieler
   const px = player.body.position.x, pz = player.body.position.z;
